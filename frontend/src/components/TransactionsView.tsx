@@ -165,13 +165,16 @@ export function TransactionsView({
     error: null,
   });
 
-  const [openPickerTxId, setOpenPickerTxId] = useState<string | null>(null);
+  const [openPicker, setOpenPicker] = useState<{
+    txId: string;
+    layout: 'desktop' | 'mobile';
+  } | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [createCategoryError, setCreateCategoryError] = useState<string | null>(
     null,
   );
   const [mutatingTxId, setMutatingTxId] = useState<string | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const pickerContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Debounce search input by 250ms
   useEffect(() => {
@@ -183,17 +186,17 @@ export function TransactionsView({
 
   // Close category picker on outside click or Escape
   useEffect(() => {
-    if (!openPickerTxId) return;
+    if (!openPicker) return;
     const handlePointerDown = (e: MouseEvent) => {
       if (
-        popoverRef.current &&
-        !popoverRef.current.contains(e.target as Node)
+        pickerContainerRef.current &&
+        !pickerContainerRef.current.contains(e.target as Node)
       ) {
-        setOpenPickerTxId(null);
+        setOpenPicker(null);
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenPickerTxId(null);
+      if (e.key === 'Escape') setOpenPicker(null);
     };
     document.addEventListener('mousedown', handlePointerDown);
     window.addEventListener('keydown', handleEscape);
@@ -201,7 +204,7 @@ export function TransactionsView({
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleEscape);
     };
-  }, [openPickerTxId]);
+  }, [openPicker]);
 
   // Fetch categories catalog from GET /api/categories
   useEffect(() => {
@@ -351,7 +354,7 @@ export function TransactionsView({
     newCategoryId: string,
   ) => {
     setMutatingTxId(txId);
-    setOpenPickerTxId(null);
+    setOpenPicker(null);
     try {
       const updated = await apiClient.updateTransactionCategory(txId, {
         categoryId: newCategoryId,
@@ -379,7 +382,7 @@ export function TransactionsView({
         assignToTransactionId: txId,
       });
       setNewCategoryName('');
-      setOpenPickerTxId(null);
+      setOpenPicker(null);
       onShowToast(`Saved custom category "${created.category.name}"`);
       setLocalReloadNonce((n) => n + 1);
       onDataMutated();
@@ -395,7 +398,6 @@ export function TransactionsView({
   const renderCategoryPickerPopover = (tx: TransactionItem) => (
     <div
       className="category-picker-popover"
-      ref={popoverRef}
       role="dialog"
       aria-label={`Select category for ${tx.merchant}`}
     >
@@ -659,7 +661,8 @@ export function TransactionsView({
           ) : (
             items.map((tx) => {
               const cat = tx.category;
-              const isPickerOpen = openPickerTxId === tx.id;
+              const isPickerOpen =
+                openPicker?.txId === tx.id && openPicker.layout === 'desktop';
 
               return (
                 <div
@@ -682,7 +685,10 @@ export function TransactionsView({
                   <div className="tx-col-date">{formatIsoDate(tx.date)}</div>
 
                   <div className="tx-col-category">
-                    <div className="tx-picker-anchor">
+                    <div
+                      className="tx-picker-anchor"
+                      ref={isPickerOpen ? pickerContainerRef : undefined}
+                    >
                       <button
                         type="button"
                         disabled={mutatingTxId === tx.id}
@@ -691,7 +697,11 @@ export function TransactionsView({
                         onClick={() => {
                           setNewCategoryName('');
                           setCreateCategoryError(null);
-                          setOpenPickerTxId(isPickerOpen ? null : tx.id);
+                          setOpenPicker(
+                            isPickerOpen
+                              ? null
+                              : { txId: tx.id, layout: 'desktop' },
+                          );
                         }}
                       >
                         <span className="tx-pill-left">
@@ -742,7 +752,8 @@ export function TransactionsView({
         ) : (
           items.map((tx) => {
             const cat = tx.category;
-            const isPickerOpen = openPickerTxId === tx.id;
+            const isPickerOpen =
+              openPicker?.txId === tx.id && openPicker.layout === 'mobile';
 
             return (
               <article key={tx.id} className="tx-mobile-card">
@@ -766,7 +777,10 @@ export function TransactionsView({
                   </span>
                 </div>
 
-                <div className="tx-mobile-card-footer">
+                <div
+                  className="tx-mobile-card-footer"
+                  ref={isPickerOpen ? pickerContainerRef : undefined}
+                >
                   <div className="tx-picker-anchor">
                     <button
                       type="button"
@@ -776,7 +790,11 @@ export function TransactionsView({
                       onClick={() => {
                         setNewCategoryName('');
                         setCreateCategoryError(null);
-                        setOpenPickerTxId(isPickerOpen ? null : tx.id);
+                        setOpenPicker(
+                          isPickerOpen
+                            ? null
+                            : { txId: tx.id, layout: 'mobile' },
+                        );
                       }}
                     >
                       <span className="tx-pill-left">
@@ -812,7 +830,11 @@ export function TransactionsView({
                     onClick={() => {
                       setNewCategoryName('');
                       setCreateCategoryError(null);
-                      setOpenPickerTxId(isPickerOpen ? null : tx.id);
+                      setOpenPicker(
+                        isPickerOpen
+                          ? null
+                          : { txId: tx.id, layout: 'mobile' },
+                      );
                     }}
                   >
                     Tap to change
