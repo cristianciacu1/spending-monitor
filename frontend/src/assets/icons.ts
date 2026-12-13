@@ -26,6 +26,8 @@ import navTransactionsInactive from './figma/8e2e79310ae9ce82.svg';
 import navAuditActive from './figma/9485fe2c024d1057.svg';
 import navAuditInactive from './figma/1653b017e6d947e3.svg';
 import navUpload from './figma/72d382e6f8ab4d3e.svg';
+import addTransaction from './add-transaction.svg';
+import navAdd from './nav-add.svg';
 
 export const icons = {
   brandWalletDesktop,
@@ -56,4 +58,6 @@ export const icons = {
   navAuditActive,
   navAuditInactive,
   navUpload,
+  addTransaction,
+  navAdd,
 } as const;

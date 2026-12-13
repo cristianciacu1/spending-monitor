@@ -88,17 +88,17 @@ export function AppShell({
           <div className="header-right">
             <button
               type="button"
-              className="btn-primary upload-csv-btn"
+              className="btn-primary add-transaction-btn"
               onClick={onOpenUpload}
             >
               <img
-                src={icons.uploadCsv}
+                src={icons.addTransaction}
                 alt=""
                 width={18}
                 height={18}
                 className="icon-img"
               />
-              <span>Upload PDF</span>
+              <span>Add Transaction</span>
             </button>
 
             <Link
@@ -247,15 +247,16 @@ export function AppShell({
             type="button"
             className="mobile-nav-item"
             onClick={onOpenUpload}
+            aria-label="Add Transaction"
           >
             <img
-              src={icons.navUpload}
+              src={icons.navAdd}
               alt=""
               width={20}
               height={20}
               className="icon-img"
             />
-            <span>Upload</span>
+            <span>Add entry</span>
           </button>
         </div>
       </nav>

@@ -111,9 +111,10 @@
   gap: 16px;
 }
 
-.upload-csv-btn {
+.add-transaction-btn {
   height: 36px;
   padding: 8px 16px;
+  white-space: nowrap;
 }
 
 .account-pill {
