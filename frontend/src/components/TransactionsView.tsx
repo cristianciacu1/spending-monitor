@@ -68,7 +68,7 @@ function TransactionsSkeleton() {
       {/* Desktop Skeleton Table */}
       <section className="tx-table-card desktop-only" aria-hidden="true">
         <div className="tx-table-header">
-          <div className="tx-col-merchant">Merchant &amp; AI reasoning</div>
+          <div className="tx-col-merchant">Merchant</div>
           <div className="tx-col-date">Date</div>
           <div className="tx-col-category">Category</div>
           <div className="tx-col-amount">Amount</div>
@@ -653,7 +653,7 @@ export function TransactionsView({
         aria-label="Transactions list"
       >
         <div className="tx-table-header">
-          <div className="tx-col-merchant">Merchant &amp; AI reasoning</div>
+          <div className="tx-col-merchant">Merchant</div>
           <div className="tx-col-date">Date</div>
           <div className="tx-col-category">Category</div>
           <div className="tx-col-amount">Amount</div>

@@ -78,7 +78,7 @@ export interface TransactionRecord extends Transaction {
 // December 2026 transactions: 50 base expenses totaling €1,420.00 across 8 predefined categories,
 // plus Fressnapf Berlin showcased at the top of the Transactions view as a saved custom rule.
 export const INITIAL_TRANSACTIONS: TransactionRecord[] = [
-  // Featured top rows (matching All Transactions & AI Reasoning screen order)
+  // Featured top rows (matching All Transactions screen order)
   {
     id: 'tx-custom-1',
     month: '2026-12',
