@@ -545,9 +545,7 @@ export function TransactionsView({
         <div className="tx-header-title-block">
           <h1 className="page-title">Transactions</h1>
           <p className="tx-subtitle desktop-only">
-            {monthLabel} · {totalCount}{' '}
-            {totalCount === 1 ? 'expense' : 'expenses'} with AI categorization
-            reasoning
+            {monthLabel}
           </p>
           <p className="tx-subtitle mobile-only">
             {monthLabel} · {totalCount} {totalCount === 1 ? 'item' : 'items'}
