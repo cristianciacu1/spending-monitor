@@ -1,5 +1,5 @@
 /**
- * Frontend ↔ Backend API Contract Types
+ * Frontend ↔ Backend API Contract Types (v1)
  * Source of truth: docs/api-contract.md
  *
  * Conventions:
@@ -7,6 +7,7 @@
  * - Dates: ISO "YYYY-MM-DD"
  * - Money amounts: decimal numbers rounded to 2 decimal places
  * - Percentages: decimal numbers rounded to 1 decimal place
+ * - Auth: Supabase Auth (Google OAuth); send "Authorization: Bearer <access_token>" on every request
  */
 
 export type IsoMonth = string; // e.g. "2026-12"
@@ -14,8 +15,8 @@ export type IsoDate = string; // e.g. "2026-12-11"
 export type CurrencyCode = string; // e.g. "EUR"
 
 export type BudgetStatus = 'on_track' | 'over_budget' | 'no_budget';
-
 export type ExcludedItemType = 'income' | 'refund' | 'internal_transfer';
+export type AdvisorTone = 'Direct' | 'Supportive' | 'Analytical';
 
 export interface ApiErrorResponse {
   error: {
@@ -23,6 +24,65 @@ export interface ApiErrorResponse {
     message: string;
   };
 }
+
+// ---------------------------------------------------------------------------
+// Profile & Account
+// ---------------------------------------------------------------------------
+
+export interface AccountProfile {
+  id: string;
+  name: string;
+  firstName: string;
+  initials: string;
+  email: string;
+}
+
+export interface FinancialProfileSettings {
+  currency: CurrencyCode;
+  defaultMonthlyTarget: number;
+  advisorTone: AdvisorTone;
+  locationContext: string;
+}
+
+/** GET /api/profile */
+export interface ProfileResponse {
+  account: AccountProfile;
+  financialProfile: FinancialProfileSettings;
+}
+
+/** PATCH /api/profile */
+export interface UpdateProfileRequest {
+  defaultMonthlyTarget?: number;
+  advisorTone?: AdvisorTone;
+  locationContext?: string;
+  /** Optional YYYY-MM to also update with the new defaultMonthlyTarget. */
+  applyTargetToMonth?: IsoMonth;
+}
+
+export type UpdateProfileResponse = ProfileResponse;
+
+// ---------------------------------------------------------------------------
+// CSV Upload
+// ---------------------------------------------------------------------------
+
+/** POST /api/imports/csv (multipart/form-data with "file" field) */
+export interface CsvImportResponse {
+  importId: string;
+  status: 'completed';
+  fileName: string;
+  detectedBank: string | null;
+  latestMonth: IsoMonth | null;
+  affectedMonths: IsoMonth[];
+  summary: {
+    importedExpenses: number;
+    excludedItems: number;
+    skippedDuplicates: number;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Categories, Budgets & Transactions
+// ---------------------------------------------------------------------------
 
 export interface CategoryRef {
   id: string;
@@ -73,10 +133,6 @@ export interface ExcludedTransactionItem {
   displaySign: '+' | '';
 }
 
-// ---------------------------------------------------------------------------
-// Endpoint Responses & Requests
-// ---------------------------------------------------------------------------
-
 /** GET /api/months/:month/summary */
 export interface MonthSummaryResponse {
   month: IsoMonth;
@@ -103,7 +159,7 @@ export interface MonthsListItem {
 
 export interface MonthsListResponse {
   currency: CurrencyCode;
-  defaultMonth: IsoMonth;
+  defaultMonth: IsoMonth | null;
   /** Sorted chronologically (month ASC). */
   months: MonthsListItem[];
 }
@@ -151,4 +207,22 @@ export interface MonthExcludedResponse {
 export interface CategoriesCatalogResponse {
   custom: CategoryRef[];
   predefined: CategoryRef[];
+}
+
+/** POST /api/categories */
+export interface CreateCategoryRequest {
+  name: string;
+  assignToTransactionId?: string;
+}
+
+export interface CreateCategoryResponse {
+  category: CategoryRef;
+  updatedTransaction: TransactionItem | null;
+}
+
+/** DELETE /api/categories/:categoryId */
+export interface DeleteCategoryResponse {
+  deletedCategoryId: string;
+  reassignedToCategoryId: string;
+  reassignedTransactionCount: number;
 }

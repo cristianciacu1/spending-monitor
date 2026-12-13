@@ -1,21 +1,27 @@
-# Frontend ↔ Backend API Contract
+# Frontend ↔ Backend API Contract (v1)
 
-This document defines the HTTP/JSON contract between the Ledgerly frontend and backend for:
+This document defines the HTTP/JSON contract between the Ledgerly frontend and backend for **v1**:
 
-1. **Transactions** (full monthly list, filtering, and recategorization)
-2. **Spent per month vs. budget for that month**
-3. **Transactions per category & spend per category**
+1. **Authentication** (Supabase Auth with Google OAuth + `Bearer` JWT)
+2. **Profile & Settings** (account info, default monthly target, custom categories)
+3. **CSV Statement Upload** (synchronous import & categorization)
+4. **Spent per month vs. budget for that month**
+5. **Transactions & spend per category**
+
+> **Deferred to v2:** Audit Inbox endpoints and Advisor Memory endpoints. In v1, `counts.openAudits` defaults to `0` and `isAuditFlagged` / `hasAuditFlag` default to `false`.
 
 ---
 
 ## Core Design Principles
 
 - **Zero business calculations on the frontend:** The backend owns all aggregation, filtering, sorting, rounding, clamping (`0–100%`), and budget status checks. The frontend only formats numbers/dates for display and computes purely visual geometry (e.g., SVG donut arc offsets from `sharePercentage`).
-- **Embedded display metadata:** Every transaction and category breakdown row includes lightweight `category` metadata (`id`, `name`, `shortName`, `color`, `isCustom`), so the UI can render without joining IDs client-side.
+- **ISO dates only:** The backend sends ISO `YYYY-MM` for months and ISO `YYYY-MM-DD` for dates. The frontend formats them for display (e.g., `"Dec 11"`, `"December 2026"`).
+- **Embedded display metadata:** Every transaction and category breakdown row includes lightweight `category` metadata (`id`, `name`, `shortName`, `color`, `isCustom`), so the UI renders without client-side ID joins.
 - **Per-month budgets:** Each month (`YYYY-MM`) has its own budget target. Changing a month's budget does not rewrite historical months.
 - **Zero-spend categories omitted:** Categories with `0` spend in a given month are omitted from `categoryBreakdown`.
-- **Full monthly transaction lists:** `GET /api/months/:month/transactions` returns the full list for that month (no pagination).
-- **Refetch on mutation:** After recategorizing a transaction or updating a month's budget, the frontend refetches the relevant read endpoint(s) rather than recalculating totals locally.
+- **Full monthly transaction lists:** `GET /api/months/:month/transactions` returns the full matching list for that month (no pagination).
+- **Token-derived user scope:** No endpoint takes `userId` in the URL; the backend verifies the Supabase JWT from the `Authorization` header on every request and extracts `sub` as the authenticated user ID.
+- **Refetch on mutation:** After importing a CSV, recategorizing a transaction, or updating a budget, the frontend refetches the affected read endpoint(s).
 
 ---
 
@@ -24,13 +30,14 @@ This document defines the HTTP/JSON contract between the Ledgerly frontend and b
 | Aspect | Convention | Example |
 |---|---|---|
 | Base path | `/api` | `/api/months/2026-12/summary` |
-| Field casing | `camelCase` | `sharePercentage`, `isAuditFlagged` |
+| Auth | `Authorization: Bearer <supabase_access_token>` | Verified against Supabase JWKS / Auth API |
+| Field casing | `camelCase` | `sharePercentage`, `isCustomRule` |
 | Month key | ISO `YYYY-MM` | `"2026-12"` |
 | Dates | ISO `YYYY-MM-DD` | `"2026-12-11"` |
 | Currency | ISO 4217 code | `"EUR"` |
 | Money amounts | Decimal number rounded to 2 decimal places | `1420.0`, `31.4` |
 | Percentages | Decimal number rounded to 1 decimal place (`0–100`+) | `94.7`, `103.2` |
-| Content-Type | `application/json` | |
+| Content-Type | `application/json` (except CSV upload: `multipart/form-data`) | |
 
 ### Standard Error Response
 
@@ -45,7 +52,7 @@ All `4xx` / `5xx` responses return:
 }
 ```
 
-Common status codes: `400` (validation error), `404` (resource not found), `422` (unprocessable input), `500` (internal server error).
+Common status codes: `400` (validation error), `401` (unauthenticated), `404` (resource not found), `409` (conflict, e.g. duplicate custom category name), `413` (CSV too large), `422` (unparseable CSV or invalid input), `500` (internal server error).
 
 ---
 
@@ -105,12 +112,12 @@ Pre-computed spend summary for one category in a given month.
   "spent": 280.4,
   "sharePercentage": 19.7,
   "transactionCount": 11,
-  "hasAuditFlag": true
+  "hasAuditFlag": false
 }
 ```
 
 - `sharePercentage`: `totalMonthSpent > 0 ? round((spent / totalMonthSpent) * 100, 1) : 0`.
-- `hasAuditFlag`: `true` if the category has an active/open audit flag for that month.
+- `hasAuditFlag`: `false` in v1 (populated by Audit Inbox in v2).
 
 ### `TransactionItem`
 Expense transaction displayed in Transactions View and Category Drawer.
@@ -131,7 +138,7 @@ Expense transaction displayed in Transactions View and Category Drawer.
   },
   "aiReasoning": "Matched merchant 'Uber Eats' to food delivery orders.",
   "shortReasoning": "Matched merchant 'Uber Eats' to food delivery",
-  "isAuditFlagged": true,
+  "isAuditFlagged": false,
   "isCustomRule": false
 }
 ```
@@ -140,16 +147,111 @@ Expense transaction displayed in Transactions View and Category Drawer.
 
 ## Endpoints
 
-### 1. Monthly Summary & Category Breakdown
+### A. Authentication (Supabase Auth + Google OAuth)
+
+Authentication is handled directly between the frontend (`@supabase/supabase-js`) and Supabase Auth — your backend does **not** expose `/api/auth/*` routes.
+
+1. **Sign in:** Frontend calls `supabase.auth.signInWithOAuth({ provider: 'google' })`.
+2. **Authenticated requests:** Frontend attaches `Authorization: Bearer <session.access_token>` to every `/api/*` request.
+3. **Backend verification:** On every request, backend middleware verifies the JWT against Supabase's JWKS (`https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`) and extracts `sub` (UUID) as the authenticated user ID. Missing, invalid, or expired tokens return `401 Unauthorized`.
+4. **First-login provisioning:** On the first authenticated `GET /api/profile` call for a new `sub`, the backend automatically creates the user's profile row (initializing `email`, `name`, `firstName`, `initials` from JWT claims, and `defaultMonthlyTarget` / `currency` defaults).
+5. **Sign out:** Frontend calls `supabase.auth.signOut()` and clears local UI state.
+
+---
+
+### B. Profile & Settings
+
+#### 1. Get Current User & Financial Profile
+**`GET /api/profile`**
+
+Called after Supabase session hydration to load (or auto-provision on first login) the user's account display fields, currency, and Settings view. Returns `401 Unauthorized` if the Bearer token is missing or invalid.
+
+##### Response (`200 OK`)
+```json
+{
+  "account": {
+    "id": "usr-1",
+    "name": "Jordan Meyer",
+    "firstName": "Jordan",
+    "initials": "JM",
+    "email": "jordan.meyer@example.com"
+  },
+  "financialProfile": {
+    "currency": "EUR",
+    "defaultMonthlyTarget": 1500.0,
+    "advisorTone": "Direct",
+    "locationContext": "Berlin, DE"
+  }
+}
+```
+
+#### 2. Update Financial Profile
+**`PATCH /api/profile`**
+
+Updates editable profile preferences. All fields are optional (partial update).
+
+##### Request Body
+```json
+{
+  "defaultMonthlyTarget": 1600.0,
+  "advisorTone": "Analytical",
+  "locationContext": "Berlin, DE",
+  "applyTargetToMonth": "2026-12"
+}
+```
+- `defaultMonthlyTarget`: used as the default budget when new months are created.
+- `applyTargetToMonth` *(optional, `YYYY-MM`)*: if provided alongside `defaultMonthlyTarget`, also updates that specific month's budget without modifying earlier historical months.
+
+##### Response (`200 OK`)
+Returns the updated `ProfileResponse` (same shape as `GET /api/profile`).
+
+---
+
+### C. Bank Statement CSV Upload
+
+#### 3. Upload & Import Bank Statement CSV (Sync)
+**`POST /api/imports/csv`**
+
+Synchronous endpoint for v1: parses the uploaded CSV, auto-detects bank format (N26, DKB, Revolut, Sparkasse, or standard ISO CSV), deduplicates already-imported rows, separates excluded items (income, refunds, internal transfers), categorizes expenses, and ensures affected months exist with a budget initialized from `defaultMonthlyTarget` (if not already set).
+
+- **Content-Type:** `multipart/form-data`
+- **Form fields:**
+  - `file` *(required)* — `.csv` file
+
+##### Response (`200 OK`)
+```json
+{
+  "importId": "imp-20261213-01",
+  "status": "completed",
+  "fileName": "n26_statement_dec_2026.csv",
+  "detectedBank": "N26",
+  "latestMonth": "2026-12",
+  "affectedMonths": ["2026-11", "2026-12"],
+  "summary": {
+    "importedExpenses": 42,
+    "excludedItems": 5,
+    "skippedDuplicates": 3
+  }
+}
+```
+- After `200 OK`, the frontend switches to `latestMonth` (if non-null) and refetches `GET /api/months` and `GET /api/months/:month/summary`.
+- If the CSV contains no new rows (e.g. all duplicates), returns `200 OK` with `importedExpenses: 0`, `excludedItems: 0`, `skippedDuplicates: N`, and `latestMonth: null`.
+- Returns `422` with a descriptive `error.message` if the CSV format cannot be parsed.
+
+---
+
+### D. Monthly Summary & Budgets
+
+#### 4. Monthly Summary & Category Breakdown
 **`GET /api/months/:month/summary`**
 
-Powers the Dashboard header (spent vs. budget), progress bar, audit banner count, excluded-items count, Spending Donut, and Categories list.
+Powers the Dashboard header (spent vs. budget), progress bar, excluded-items count, Spending Donut, and Categories list.
 
 - **Path params:** `month` (`YYYY-MM`, e.g. `2026-12`)
 - **Sorting:** `categoryBreakdown` sorted by `spent DESC`, tie-breaker `category.name ASC`.
 - **Omission rule:** Categories with `spent === 0` are omitted from `categoryBreakdown`.
 
-#### Response (`200 OK`)
+##### Response (`200 OK`)
 ```json
 {
   "month": "2026-12",
@@ -170,7 +272,7 @@ Powers the Dashboard header (spent vs. budget), progress bar, audit banner count
   "counts": {
     "transactions": 50,
     "excluded": 6,
-    "openAudits": 4
+    "openAudits": 0
   },
   "categoryBreakdown": [
     {
@@ -197,20 +299,18 @@ Powers the Dashboard header (spent vs. budget), progress bar, audit banner count
       "spent": 280.4,
       "sharePercentage": 19.7,
       "transactionCount": 11,
-      "hasAuditFlag": true
+      "hasAuditFlag": false
     }
   ]
 }
 ```
 
----
-
-### 2. List Available Months (Spent vs. Budget Overview)
+#### 5. List Available Months (Spent vs. Budget Overview)
 **`GET /api/months`**
 
-Returns all months that have data or a configured budget, sorted chronologically (`month ASC`). Useful for initializing the active month (defaults to the latest) and any future month-over-month chart.
+Returns all months that have transactions or a configured budget, sorted chronologically (`month ASC`).
 
-#### Response (`200 OK`)
+##### Response (`200 OK`)
 ```json
 {
   "currency": "EUR",
@@ -255,15 +355,14 @@ Returns all months that have data or a configured budget, sorted chronologically
   ]
 }
 ```
+- If the user has no data yet, `months` is `[]` and `defaultMonth` is `null`.
 
----
-
-### 3. Set or Update a Month's Budget
+#### 6. Set or Update a Month's Budget
 **`PUT /api/months/:month/budget`**
 
 Creates or updates the budget target for a specific month without affecting other months.
 
-#### Request Body
+##### Request Body
 ```json
 {
   "target": 1600.0
@@ -271,8 +370,7 @@ Creates or updates the budget target for a specific month without affecting othe
 ```
 - `target`: positive number (`> 0`), rounded to 2 decimal places, or `null` to clear the month's budget.
 
-#### Response (`200 OK`)
-Returns the updated `MonthBudgetSummary` for that month:
+##### Response (`200 OK`)
 ```json
 {
   "month": "2026-12",
@@ -291,7 +389,9 @@ Returns the updated `MonthBudgetSummary` for that month:
 
 ---
 
-### 4. Monthly Transactions (All or Per Category)
+### E. Transactions & Categories
+
+#### 7. Monthly Transactions (All or Per Category)
 **`GET /api/months/:month/transactions`**
 
 Powers both the **Transactions** page and the **Category Drawer**.
@@ -302,7 +402,7 @@ Powers both the **Transactions** page and the **Category Drawer**.
   - `search` *(optional)* — case-insensitive substring match against `merchant`, `aiReasoning`, and `category.name`
 - **Sorting:** `items` sorted by `date DESC`, tie-breaker `id DESC`.
 
-#### Response (`200 OK`) — Example with `?categoryId=dining`
+##### Response (`200 OK`) — Example with `?categoryId=dining`
 ```json
 {
   "month": "2026-12",
@@ -321,7 +421,7 @@ Powers both the **Transactions** page and the **Category Drawer**.
     "spent": 280.4,
     "sharePercentage": 19.7,
     "transactionCount": 11,
-    "hasAuditFlag": true
+    "hasAuditFlag": false
   },
   "items": [
     {
@@ -339,67 +439,33 @@ Powers both the **Transactions** page and the **Category Drawer**.
       },
       "aiReasoning": "Matched merchant 'Uber Eats' to food delivery orders.",
       "shortReasoning": "Matched merchant 'Uber Eats' to food delivery",
-      "isAuditFlagged": true,
+      "isAuditFlagged": false,
       "isCustomRule": false
     }
   ]
 }
 ```
+- `categorySummary` is `null` when `categoryId` is omitted, and populated when `categoryId` is provided (including `spent: 0, sharePercentage: 0, transactionCount: 0` if empty). Returns `404` if `categoryId` does not exist.
 
-**Field behavior:**
-- `totalMonthTransactionCount`: total number of expenses in the month (ignoring `categoryId`/`search`), used for `"50 expenses"` subtitles and `"All (50)"` filter labels.
-- `categorySummary`:
-  - `null` when `categoryId` is omitted.
-  - Populated when `categoryId` is provided — including when `items` is empty (`spent: 0`, `sharePercentage: 0`, `transactionCount: 0`) so the Category Drawer can still render its header after the last transaction is moved out.
-  - Returns `404` if `categoryId` does not exist.
-
----
-
-### 5. Reassign a Transaction's Category
+#### 8. Reassign a Transaction's Category
 **`PATCH /api/transactions/:transactionId`**
 
-Updates a transaction's category (used by both Transactions View and Category Drawer). After a `200 OK`, the frontend refetches `/summary` and `/transactions` as needed.
-
-#### Request Body
+##### Request Body
 ```json
 {
   "categoryId": "groceries"
 }
 ```
 
-#### Response (`200 OK`)
-Returns the updated `TransactionItem`:
-```json
-{
-  "id": "tx-d-1",
-  "month": "2026-12",
-  "date": "2026-12-11",
-  "merchant": "Uber Eats — Thai Basil",
-  "amount": 31.4,
-  "category": {
-    "id": "groceries",
-    "name": "Groceries",
-    "shortName": "Groceries",
-    "color": "#3f6653",
-    "isCustom": false
-  },
-  "aiReasoning": "Updated to Groceries by you.",
-  "shortReasoning": "Categorized as Groceries",
-  "isAuditFlagged": true,
-  "isCustomRule": false
-}
-```
+##### Response (`200 OK`)
+Returns the updated `TransactionItem`. After `200 OK`, the frontend refetches summary/transactions as needed.
 
----
-
-### 6. Excluded Items for a Month
+#### 9. Excluded Items for a Month
 **`GET /api/months/:month/excluded`**
 
-Lazy-loaded when the user expands `"View N excluded items"` on the Dashboard (income, refunds, internal transfers excluded from monthly spending).
+Lazy-loaded when the user expands `"View N excluded items"` on the Dashboard. Sorted by `date DESC`, tie-breaker `id DESC`.
 
-- **Sorting:** `date DESC`, tie-breaker `id DESC`.
-
-#### Response (`200 OK`)
+##### Response (`200 OK`)
 ```json
 {
   "month": "2026-12",
@@ -427,14 +493,12 @@ Lazy-loaded when the user expands `"View N excluded items"` on the Dashboard (in
 }
 ```
 
----
-
-### 7. Categories Catalog (for Pickers & Filter Dropdowns)
+#### 10. List Categories Catalog
 **`GET /api/categories`**
 
-Returns categories already partitioned into `custom` and `predefined` so category pickers and filter dropdowns don't need to filter by `isCustom`.
+Returns categories already partitioned for pickers and filter dropdowns.
 
-#### Response (`200 OK`)
+##### Response (`200 OK`)
 ```json
 {
   "custom": [
@@ -455,5 +519,65 @@ Returns categories already partitioned into `custom` and `predefined` so categor
       "isCustom": false
     }
   ]
+}
+```
+
+#### 11. Create a Custom Category
+**`POST /api/categories`**
+
+Creates a custom category (backend assigns slug `id` and `color` from palette) and optionally assigns it to a transaction in one call.
+
+##### Request Body
+```json
+{
+  "name": "Home Office",
+  "assignToTransactionId": "tx-sh-2"
+}
+```
+- `assignToTransactionId` is optional.
+
+##### Response (`201 Created`)
+```json
+{
+  "category": {
+    "id": "home-office",
+    "name": "Home Office",
+    "shortName": "Home Office",
+    "color": "#4a6b7c",
+    "isCustom": true
+  },
+  "updatedTransaction": {
+    "id": "tx-sh-2",
+    "month": "2026-12",
+    "date": "2026-12-06",
+    "merchant": "Muji Berlin Ku-Damm",
+    "amount": 19.5,
+    "category": {
+      "id": "home-office",
+      "name": "Home Office",
+      "shortName": "Home Office",
+      "color": "#4a6b7c",
+      "isCustom": true
+    },
+    "aiReasoning": "Assigned to your saved custom category 'Home Office'.",
+    "shortReasoning": "Saved custom rule",
+    "isAuditFlagged": false,
+    "isCustomRule": true
+  }
+}
+```
+- `updatedTransaction` is `null` when `assignToTransactionId` is omitted.
+
+#### 12. Delete a Custom Category
+**`DELETE /api/categories/:categoryId`**
+
+Deletes a user-created custom category and reassigns any transactions in that category to a fallback predefined category (e.g. `shopping`). Returns `400` if attempting to delete a predefined category.
+
+##### Response (`200 OK`)
+```json
+{
+  "deletedCategoryId": "home-office",
+  "reassignedToCategoryId": "shopping",
+  "reassignedTransactionCount": 2
 }
 ```
