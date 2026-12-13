@@ -521,7 +521,7 @@ export function TransactionsView({
 
   // Mobile quick filter chips (All + Custom + Predefined)
   const mobileChips = [
-    { id: 'all', label: `All (${totalCount})` },
+    { id: 'all', label: 'All' },
     ...customCategories.map((c) => ({ id: c.id, label: `${c.name} · Custom` })),
     ...predefinedCategories.map((c) => ({ id: c.id, label: c.shortName })),
   ];
@@ -571,7 +571,7 @@ export function TransactionsView({
               value={categoryFilter}
               onChange={(e) => onChangeCategoryFilter(e.target.value)}
             >
-              <option value="all">All categories ({totalCount})</option>
+              <option value="all">All categories</option>
               {customCategories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.name} (Custom)
