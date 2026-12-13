@@ -719,7 +719,7 @@ export function DashboardView({
                           {row.transactionCount === 1
                             ? 'transaction'
                             : 'transactions'}
-                          {isHighlighted ? ' · Tap to open' : ''}
+                          {isHighlighted ? ' · Tap to see transactions' : ''}
                         </span>
                       </div>
                     </div>
