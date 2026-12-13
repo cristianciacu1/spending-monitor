@@ -554,8 +554,6 @@ export function TransactionsView({
           </p>
         </div>
 
-        <span className="tx-mobile-hint mobile-only">AI reasoning shown</span>
-
         {/* Desktop controls */}
         <div className="tx-controls desktop-only">
           <label className="tx-search-wrap">
