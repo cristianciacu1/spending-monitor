@@ -39,12 +39,12 @@ interface TransactionsFetchState {
 }
 
 const TX_SKELETON_ROWS = [
-  { id: 'tx-sk-1', merchantWidth: '46%', reasonWidth: '72%', amtWidth: 64 },
-  { id: 'tx-sk-2', merchantWidth: '38%', reasonWidth: '64%', amtWidth: 58 },
-  { id: 'tx-sk-3', merchantWidth: '52%', reasonWidth: '78%', amtWidth: 72 },
-  { id: 'tx-sk-4', merchantWidth: '40%', reasonWidth: '68%', amtWidth: 54 },
-  { id: 'tx-sk-5', merchantWidth: '48%', reasonWidth: '60%', amtWidth: 66 },
-  { id: 'tx-sk-6', merchantWidth: '36%', reasonWidth: '70%', amtWidth: 60 },
+  { id: 'tx-sk-1', merchantWidth: '46%', amtWidth: 64 },
+  { id: 'tx-sk-2', merchantWidth: '38%', amtWidth: 58 },
+  { id: 'tx-sk-3', merchantWidth: '52%', amtWidth: 72 },
+  { id: 'tx-sk-4', merchantWidth: '40%', amtWidth: 54 },
+  { id: 'tx-sk-5', merchantWidth: '48%', amtWidth: 66 },
+  { id: 'tx-sk-6', merchantWidth: '36%', amtWidth: 60 },
 ];
 
 function TransactionsSkeleton() {
@@ -77,14 +77,10 @@ function TransactionsSkeleton() {
         <div className="tx-table-body">
           {TX_SKELETON_ROWS.map((row) => (
             <div key={row.id} className="tx-table-row">
-              <div className="tx-col-merchant" style={{ gap: 8 }}>
+              <div className="tx-col-merchant">
                 <span
                   className="skeleton"
                   style={{ width: row.merchantWidth, height: 18 }}
-                />
-                <span
-                  className="skeleton"
-                  style={{ width: row.reasonWidth, height: 14 }}
                 />
               </div>
               <div className="tx-col-date">
@@ -130,10 +126,6 @@ function TransactionsSkeleton() {
                 style={{ width: row.amtWidth, height: 18 }}
               />
             </div>
-            <span
-              className="skeleton"
-              style={{ width: '100%', height: 34 }}
-            />
             <div className="tx-mobile-card-footer">
               <span
                 className="skeleton skeleton-pill"
@@ -677,9 +669,6 @@ export function TransactionsView({
                   <div className="tx-col-merchant">
                     <div className="tx-merchant-line">
                       <span className="tx-merchant-name">{tx.merchant}</span>
-                      {tx.isCustomRule && (
-                        <span className="badge-sage">Custom rule</span>
-                      )}
                       {tx.isAuditFlagged && (
                         <span
                           className="audit-dot"
@@ -688,7 +677,6 @@ export function TransactionsView({
                         />
                       )}
                     </div>
-                    <p className="tx-reasoning">{tx.aiReasoning}</p>
                   </div>
 
                   <div className="tx-col-date">{formatIsoDate(tx.date)}</div>
@@ -771,19 +759,12 @@ export function TransactionsView({
                     </div>
                     <span className="tx-mobile-date">
                       {formatIsoDate(tx.date)}
-                      {tx.isCustomRule ? ' · Saved custom rule' : ''}
                     </span>
                   </div>
                   <span className="tx-mobile-amount tabular-nums">
                     {formatCurrency(tx.amount, currency)}
                   </span>
                 </div>
-
-                {tx.aiReasoning && (
-                  <div className="tx-mobile-reasoning-box">
-                    AI reasoning: {tx.aiReasoning}
-                  </div>
-                )}
 
                 <div className="tx-mobile-card-footer">
                   <div className="tx-picker-anchor">

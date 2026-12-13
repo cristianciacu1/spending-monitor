@@ -33,10 +33,10 @@ interface DrawerFetchState {
 }
 
 const DRAWER_SKELETON_ROWS = [
-  { id: 'dsk-1', titleWidth: '58%', metaWidth: '76%', amtWidth: 62 },
-  { id: 'dsk-2', titleWidth: '46%', metaWidth: '68%', amtWidth: 54 },
-  { id: 'dsk-3', titleWidth: '62%', metaWidth: '72%', amtWidth: 68 },
-  { id: 'dsk-4', titleWidth: '50%', metaWidth: '62%', amtWidth: 58 },
+  { id: 'dsk-1', titleWidth: '58%', metaWidth: 64, amtWidth: 62 },
+  { id: 'dsk-2', titleWidth: '46%', metaWidth: 58, amtWidth: 54 },
+  { id: 'dsk-3', titleWidth: '62%', metaWidth: 68, amtWidth: 68 },
+  { id: 'dsk-4', titleWidth: '50%', metaWidth: 60, amtWidth: 58 },
 ];
 
 export function CategoryDrawer({
@@ -275,8 +275,7 @@ export function CategoryDrawer({
                     </div>
 
                     <p className="drawer-tx-meta desktop-only">
-                      {formatIsoDate(tx.date)} ·{' '}
-                      {tx.shortReasoning ?? tx.aiReasoning}
+                      {formatIsoDate(tx.date)}
                     </p>
                     <p className="drawer-tx-meta mobile-only">
                       {formatIsoDate(tx.date)}

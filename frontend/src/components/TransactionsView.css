@@ -26,14 +26,6 @@
   color: var(--text-secondary);
 }
 
-.tx-mobile-hint {
-  font-weight: 500;
-  font-size: 12px;
-  line-height: 16px;
-  letter-spacing: 0.1px;
-  color: var(--text-secondary);
-}
-
 .tx-controls {
   display: flex;
   flex-wrap: wrap;
@@ -141,7 +133,7 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
   padding: 16px 24px;
-  align-items: start;
+  align-items: center;
 }
 
 .tx-table-row + .tx-table-row {
@@ -165,11 +157,9 @@
   font-size: 14px;
   line-height: 20px;
   color: var(--text-secondary);
-  padding-top: 2px;
 }
 
 .tx-table-header .tx-col-date {
-  padding-top: 0;
   font-size: 12px;
   line-height: 16px;
 }
@@ -186,11 +176,9 @@
   line-height: 22px;
   letter-spacing: -0.1px;
   color: var(--text-primary);
-  padding-top: 2px;
 }
 
 .tx-table-header .tx-col-amount {
-  padding-top: 0;
   font-weight: 500;
   font-size: 12px;
   line-height: 16px;
@@ -210,12 +198,6 @@
   line-height: 22px;
   letter-spacing: -0.1px;
   color: var(--text-primary);
-}
-
-.tx-reasoning {
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-secondary);
 }
 
 /* Category Pill & Popover */
@@ -492,15 +474,6 @@
   letter-spacing: -0.1px;
   color: var(--text-primary);
   white-space: nowrap;
-}
-
-.tx-mobile-reasoning-box {
-  background-color: var(--bg-subtle);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-secondary);
 }
 
 .tx-mobile-card-footer {
