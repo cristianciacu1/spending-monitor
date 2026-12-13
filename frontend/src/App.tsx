@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Navigate, Route, Routes, useMatch, useNavigate } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { AuditInboxView } from './components/AuditInboxView';
 import { CategoryDrawer } from './components/CategoryDrawer';
@@ -22,12 +23,13 @@ import type {
   Category,
   FinancialProfile,
   MonthKey,
-  TabId,
 } from './types/ledger';
 import './App.css';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const navigate = useNavigate();
+  const isDashboardRoute = Boolean(useMatch('/dashboard'));
+
   const [monthKey, setMonthKey] = useState<MonthKey>('2026-12');
   const [profile, setProfile] = useState<FinancialProfile>(INITIAL_PROFILE);
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
@@ -45,6 +47,8 @@ export default function App() {
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const visibleDrawerCategoryId = isDashboardRoute ? drawerCategoryId : null;
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -178,7 +182,6 @@ export default function App() {
       ),
     );
 
-    // Add to Advisor Memory when saving a cap or expected recurring preference
     if (option.hasCapInput && capAmount) {
       const cat = categories.find((c) => c.id === card.categoryId);
       const memTitle = `Soft cap: €${capAmount}/mo ${cat?.shortName ?? 'Spending'}`;
@@ -216,7 +219,9 @@ export default function App() {
     advisorTone: FinancialProfile['advisorTone'],
   ) => {
     setProfile((prev) => ({ ...prev, monthlyTarget, advisorTone }));
-    showToast(`Monthly target updated to €${monthlyTarget.toLocaleString('en-US')}`);
+    showToast(
+      `Monthly target updated to €${monthlyTarget.toLocaleString('en-US')}`,
+    );
   };
 
   const handleDeleteMemory = (memoryId: string) => {
@@ -242,73 +247,81 @@ export default function App() {
   const handleOpenFullTransactionsFromDrawer = (categoryId: string) => {
     setDrawerCategoryId(null);
     setTxCategoryFilter(categoryId);
-    setActiveTab('transactions');
+    navigate('/transactions');
   };
 
   return (
     <>
       <AppShell
-        activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          setDrawerCategoryId(null);
-        }}
         openAuditCount={openAuditCount}
         profile={profile}
         onOpenUpload={() => setIsUploadOpen(true)}
         onOpenMobileSettings={() => setIsMobileSettingsOpen(true)}
-        isDimmed={Boolean(drawerCategoryId) || isMobileSettingsOpen}
+        isDimmed={Boolean(visibleDrawerCategoryId) || isMobileSettingsOpen}
       >
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            monthKey={monthKey}
-            onChangeMonth={setMonthKey}
-            monthlyTarget={profile.monthlyTarget}
-            categories={categories}
-            transactions={transactions}
-            excludedItems={INITIAL_EXCLUDED_ITEMS}
-            openAuditCount={openAuditCount}
-            onOpenAuditInbox={() => setActiveTab('audit')}
-            onOpenCategoryDrawer={(catId) => setDrawerCategoryId(catId)}
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route
+            path="/dashboard"
+            element={
+              <DashboardView
+                monthKey={monthKey}
+                onChangeMonth={setMonthKey}
+                monthlyTarget={profile.monthlyTarget}
+                categories={categories}
+                transactions={transactions}
+                excludedItems={INITIAL_EXCLUDED_ITEMS}
+                openAuditCount={openAuditCount}
+                onOpenAuditInbox={() => navigate('/audit')}
+                onOpenCategoryDrawer={(catId) => setDrawerCategoryId(catId)}
+              />
+            }
           />
-        )}
-
-        {activeTab === 'transactions' && (
-          <TransactionsView
-            monthKey={monthKey}
-            categories={categories}
-            transactions={transactions}
-            initialCategoryFilter={txCategoryFilter}
-            onChangeCategoryFilter={setTxCategoryFilter}
-            onChangeTransactionCategory={handleChangeTransactionCategory}
-            onCreateCustomCategory={handleCreateCustomCategory}
+          <Route
+            path="/transactions"
+            element={
+              <TransactionsView
+                monthKey={monthKey}
+                categories={categories}
+                transactions={transactions}
+                initialCategoryFilter={txCategoryFilter}
+                onChangeCategoryFilter={setTxCategoryFilter}
+                onChangeTransactionCategory={handleChangeTransactionCategory}
+                onCreateCustomCategory={handleCreateCustomCategory}
+              />
+            }
           />
-        )}
-
-        {activeTab === 'audit' && (
-          <AuditInboxView
-            monthKey={monthKey}
-            auditCards={auditCards}
-            transactions={transactions}
-            onResolveCard={handleResolveAuditCard}
-            onDismissCard={handleDismissAuditCard}
+          <Route
+            path="/audit"
+            element={
+              <AuditInboxView
+                monthKey={monthKey}
+                auditCards={auditCards}
+                transactions={transactions}
+                onResolveCard={handleResolveAuditCard}
+                onDismissCard={handleDismissAuditCard}
+              />
+            }
           />
-        )}
-
-        {activeTab === 'settings' && (
-          <SettingsView
-            profile={profile}
-            categories={categories}
-            advisorMemories={advisorMemories}
-            onSaveProfile={handleSaveProfile}
-            onRemoveCustomCategory={handleRemoveCustomCategory}
-            onDeleteMemory={handleDeleteMemory}
+          <Route
+            path="/settings"
+            element={
+              <SettingsView
+                profile={profile}
+                categories={categories}
+                advisorMemories={advisorMemories}
+                onSaveProfile={handleSaveProfile}
+                onRemoveCustomCategory={handleRemoveCustomCategory}
+                onDeleteMemory={handleDeleteMemory}
+              />
+            }
           />
-        )}
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
       </AppShell>
 
       <CategoryDrawer
-        categoryId={drawerCategoryId}
+        categoryId={visibleDrawerCategoryId}
         monthKey={monthKey}
         categories={categories}
         transactions={transactions}

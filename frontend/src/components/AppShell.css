@@ -43,6 +43,7 @@
   align-items: center;
   gap: 10px;
   border-radius: var(--radius-sm);
+  text-decoration: none;
 }
 
 .brand-link-mobile {
@@ -85,6 +86,7 @@
   line-height: 20px;
   letter-spacing: 0.05px;
   color: var(--text-secondary);
+  text-decoration: none;
   transition: background-color 150ms ease, color 150ms ease;
   white-space: nowrap;
 }
@@ -122,6 +124,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-pill);
   padding: 4px 12px 4px 6px;
+  text-decoration: none;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
@@ -229,6 +232,7 @@
   line-height: 16px;
   letter-spacing: 0.1px;
   color: var(--text-secondary);
+  text-decoration: none;
 }
 
 .mobile-nav-item.is-active {

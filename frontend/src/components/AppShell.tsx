@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
+import { Link, NavLink } from 'react-router';
 import { icons } from '../assets/icons';
-import type { FinancialProfile, TabId } from '../types/ledger';
+import type { FinancialProfile } from '../types/ledger';
 import './AppShell.css';
 
 interface AppShellProps {
-  activeTab: TabId;
-  onSelectTab: (tab: TabId) => void;
   openAuditCount: number;
   profile: FinancialProfile;
   onOpenUpload: () => void;
@@ -15,8 +14,6 @@ interface AppShellProps {
 }
 
 export function AppShell({
-  activeTab,
-  onSelectTab,
   openAuditCount,
   profile,
   onOpenUpload,
@@ -30,10 +27,9 @@ export function AppShell({
       <header className={`desktop-header${isDimmed ? ' is-dimmed' : ''}`}>
         <div className="desktop-header-inner">
           <div className="header-left">
-            <button
-              type="button"
+            <Link
+              to="/dashboard"
               className="brand-link"
-              onClick={() => onSelectTab('dashboard')}
               aria-label="Ledgerly home"
             >
               <span className="brand-icon-box">
@@ -46,40 +42,44 @@ export function AppShell({
                 />
               </span>
               <span className="brand-title">Ledgerly</span>
-            </button>
+            </Link>
 
             <nav className="primary-nav" aria-label="Primary navigation">
-              <button
-                type="button"
-                className={`nav-link${activeTab === 'dashboard' ? ' is-active' : ''}`}
-                onClick={() => onSelectTab('dashboard')}
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) =>
+                  `nav-link${isActive ? ' is-active' : ''}`
+                }
               >
                 Dashboard
-              </button>
-              <button
-                type="button"
-                className={`nav-link${activeTab === 'transactions' ? ' is-active' : ''}`}
-                onClick={() => onSelectTab('transactions')}
+              </NavLink>
+              <NavLink
+                to="/transactions"
+                className={({ isActive }) =>
+                  `nav-link${isActive ? ' is-active' : ''}`
+                }
               >
                 Transactions
-              </button>
-              <button
-                type="button"
-                className={`nav-link nav-link-with-badge${activeTab === 'audit' ? ' is-active' : ''}`}
-                onClick={() => onSelectTab('audit')}
+              </NavLink>
+              <NavLink
+                to="/audit"
+                className={({ isActive }) =>
+                  `nav-link nav-link-with-badge${isActive ? ' is-active' : ''}`
+                }
               >
                 <span>Audit Inbox</span>
                 {openAuditCount > 0 && (
                   <span className="badge-amber">{openAuditCount}</span>
                 )}
-              </button>
-              <button
-                type="button"
-                className={`nav-link${activeTab === 'settings' ? ' is-active' : ''}`}
-                onClick={() => onSelectTab('settings')}
+              </NavLink>
+              <NavLink
+                to="/settings"
+                className={({ isActive }) =>
+                  `nav-link${isActive ? ' is-active' : ''}`
+                }
               >
                 Settings
-              </button>
+              </NavLink>
             </nav>
           </div>
 
@@ -99,15 +99,14 @@ export function AppShell({
               <span>Upload CSV</span>
             </button>
 
-            <button
-              type="button"
+            <Link
+              to="/settings"
               className="account-pill"
-              onClick={() => onSelectTab('settings')}
               aria-label={`Account menu for ${profile.name}`}
             >
               <span className="account-avatar">{profile.initials}</span>
               <span className="account-name">{profile.firstName}</span>
-            </button>
+            </Link>
           </div>
         </div>
       </header>
@@ -115,10 +114,9 @@ export function AppShell({
       {/* Mobile Top Header */}
       <header className={`mobile-header${isDimmed ? ' is-dimmed' : ''}`}>
         <div className="mobile-header-inner">
-          <button
-            type="button"
+          <Link
+            to="/dashboard"
             className="brand-link brand-link-mobile"
-            onClick={() => onSelectTab('dashboard')}
             aria-label="Ledgerly home"
           >
             <span className="brand-icon-box">
@@ -131,7 +129,7 @@ export function AppShell({
               />
             </span>
             <span className="brand-title">Ledgerly</span>
-          </button>
+          </Link>
 
           <button
             type="button"
@@ -150,65 +148,76 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <div className="mobile-bottom-nav-inner">
-          <button
-            type="button"
-            className={`mobile-nav-item${activeTab === 'dashboard' ? ' is-active' : ''}`}
-            onClick={() => onSelectTab('dashboard')}
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) =>
+              `mobile-nav-item${isActive ? ' is-active' : ''}`
+            }
           >
-            <img
-              src={
-                activeTab === 'dashboard'
-                  ? icons.navDashboardActive
-                  : icons.navDashboardInactive
-              }
-              alt=""
-              width={20}
-              height={20}
-              className="icon-img"
-            />
-            <span>Dashboard</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-nav-item${activeTab === 'transactions' ? ' is-active' : ''}`}
-            onClick={() => onSelectTab('transactions')}
-          >
-            <img
-              src={
-                activeTab === 'transactions'
-                  ? icons.navTransactionsActive
-                  : icons.navTransactionsInactive
-              }
-              alt=""
-              width={20}
-              height={20}
-              className="icon-img"
-            />
-            <span>Transactions</span>
-          </button>
-
-          <button
-            type="button"
-            className={`mobile-nav-item mobile-nav-item-audit${activeTab === 'audit' ? ' is-active' : ''}`}
-            onClick={() => onSelectTab('audit')}
-          >
-            <img
-              src={
-                activeTab === 'audit'
-                  ? icons.navAuditActive
-                  : icons.navAuditInactive
-              }
-              alt=""
-              width={20}
-              height={20}
-              className="icon-img"
-            />
-            <span>Audit</span>
-            {openAuditCount > 0 && (
-              <span className="mobile-audit-badge">{openAuditCount}</span>
+            {({ isActive }) => (
+              <>
+                <img
+                  src={
+                    isActive
+                      ? icons.navDashboardActive
+                      : icons.navDashboardInactive
+                  }
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="icon-img"
+                />
+                <span>Dashboard</span>
+              </>
             )}
-          </button>
+          </NavLink>
+
+          <NavLink
+            to="/transactions"
+            className={({ isActive }) =>
+              `mobile-nav-item${isActive ? ' is-active' : ''}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <img
+                  src={
+                    isActive
+                      ? icons.navTransactionsActive
+                      : icons.navTransactionsInactive
+                  }
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="icon-img"
+                />
+                <span>Transactions</span>
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/audit"
+            className={({ isActive }) =>
+              `mobile-nav-item mobile-nav-item-audit${isActive ? ' is-active' : ''}`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <img
+                  src={isActive ? icons.navAuditActive : icons.navAuditInactive}
+                  alt=""
+                  width={20}
+                  height={20}
+                  className="icon-img"
+                />
+                <span>Audit</span>
+                {openAuditCount > 0 && (
+                  <span className="mobile-audit-badge">{openAuditCount}</span>
+                )}
+              </>
+            )}
+          </NavLink>
 
           <button
             type="button"
