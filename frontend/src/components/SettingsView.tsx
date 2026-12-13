@@ -17,6 +17,7 @@ interface SettingsViewProps {
   ) => void;
   onRemoveCustomCategory: (categoryId: string) => void;
   onDeleteMemory: (memoryId: string) => void;
+  onSignOut: () => Promise<void> | void;
   isModal?: boolean;
   onCloseModal?: () => void;
 }
@@ -28,6 +29,7 @@ export function SettingsView({
   onSaveProfile,
   onRemoveCustomCategory,
   onDeleteMemory,
+  onSignOut,
   isModal = false,
   onCloseModal,
 }: SettingsViewProps) {
@@ -38,7 +40,7 @@ export function SettingsView({
     profile.advisorTone,
   );
   const [savedNotice, setSavedNotice] = useState(false);
-  const [signedOutNotice, setSignedOutNotice] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   useEffect(() => {
     if (!isModal || !onCloseModal) return;
@@ -76,12 +78,17 @@ export function SettingsView({
         <button
           type="button"
           className="btn-outline settings-signout-btn"
-          onClick={() => {
-            setSignedOutNotice(true);
-            window.setTimeout(() => setSignedOutNotice(false), 2400);
+          disabled={isSigningOut}
+          onClick={async () => {
+            setIsSigningOut(true);
+            try {
+              await onSignOut();
+            } catch {
+              setIsSigningOut(false);
+            }
           }}
         >
-          {signedOutNotice ? 'Demo session' : 'Sign out'}
+          {isSigningOut ? 'Signing out...' : 'Sign out'}
         </button>
       </section>
 

@@ -4,9 +4,11 @@ import { AppShell } from './components/AppShell';
 import { AuditInboxView } from './components/AuditInboxView';
 import { CategoryDrawer } from './components/CategoryDrawer';
 import { DashboardView } from './components/DashboardView';
+import { LoginView } from './components/LoginView';
 import { SettingsView } from './components/SettingsView';
 import { TransactionsView } from './components/TransactionsView';
 import { UploadCsvModal } from './components/UploadCsvModal';
+import { useAuth } from './context/useAuth';
 import {
   CUSTOM_CATEGORY_PALETTE,
   INITIAL_ADVISOR_MEMORY,
@@ -29,6 +31,7 @@ import './App.css';
 export default function App() {
   const navigate = useNavigate();
   const isDashboardRoute = Boolean(useMatch('/dashboard'));
+  const { session, account, isLoading: isAuthLoading, signOut } = useAuth();
 
   const [monthKey, setMonthKey] = useState<MonthKey>('2026-12');
   const [profile, setProfile] = useState<FinancialProfile>(INITIAL_PROFILE);
@@ -250,16 +253,55 @@ export default function App() {
     navigate('/transactions');
   };
 
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setIsMobileSettingsOpen(false);
+      setDrawerCategoryId(null);
+      navigate('/login', { replace: true });
+    } catch {
+      showToast('Unable to sign out. Please try again.');
+    }
+  };
+
+  const effectiveProfile: FinancialProfile = account
+    ? {
+        ...profile,
+        name: account.name,
+        firstName: account.firstName,
+        initials: account.initials,
+        email: account.email,
+      }
+    : profile;
+
+  if (isAuthLoading) {
+    return (
+      <div className="auth-loading-screen" role="status" aria-live="polite">
+        Loading Ledgerly...
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginView />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
   return (
     <>
       <AppShell
         openAuditCount={openAuditCount}
-        profile={profile}
+        profile={effectiveProfile}
         onOpenUpload={() => setIsUploadOpen(true)}
         onOpenMobileSettings={() => setIsMobileSettingsOpen(true)}
         isDimmed={Boolean(visibleDrawerCategoryId) || isMobileSettingsOpen}
       >
         <Routes>
+          <Route path="/login" element={<Navigate to="/dashboard" replace />} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="/dashboard"
@@ -267,7 +309,7 @@ export default function App() {
               <DashboardView
                 monthKey={monthKey}
                 onChangeMonth={setMonthKey}
-                monthlyTarget={profile.monthlyTarget}
+                monthlyTarget={effectiveProfile.monthlyTarget}
                 categories={categories}
                 transactions={transactions}
                 excludedItems={INITIAL_EXCLUDED_ITEMS}
@@ -307,12 +349,13 @@ export default function App() {
             path="/settings"
             element={
               <SettingsView
-                profile={profile}
+                profile={effectiveProfile}
                 categories={categories}
                 advisorMemories={advisorMemories}
                 onSaveProfile={handleSaveProfile}
                 onRemoveCustomCategory={handleRemoveCustomCategory}
                 onDeleteMemory={handleDeleteMemory}
+                onSignOut={handleSignOut}
               />
             }
           />
@@ -332,12 +375,13 @@ export default function App() {
 
       {isMobileSettingsOpen && (
         <SettingsView
-          profile={profile}
+          profile={effectiveProfile}
           categories={categories}
           advisorMemories={advisorMemories}
           onSaveProfile={handleSaveProfile}
           onRemoveCustomCategory={handleRemoveCustomCategory}
           onDeleteMemory={handleDeleteMemory}
+          onSignOut={handleSignOut}
           isModal
           onCloseModal={() => setIsMobileSettingsOpen(false)}
         />
