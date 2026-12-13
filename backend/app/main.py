@@ -8,7 +8,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.errors import ApiError
+from app.routers.categories import router as categories_router
+from app.routers.months import router as months_router
 from app.routers.profile import router as profile_router
+from app.routers.transactions import router as transactions_router
 from app.schemas import HealthResponse
 
 logger = logging.getLogger(__name__)
@@ -89,6 +92,9 @@ def create_app() -> FastAPI:
         return HealthResponse(status="ok")
 
     application.include_router(profile_router)
+    application.include_router(months_router)
+    application.include_router(transactions_router)
+    application.include_router(categories_router)
 
     return application
 

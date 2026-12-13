@@ -76,3 +76,15 @@ CUSTOM_CATEGORY_PALETTE: tuple[str, ...] = (
     "#5f5c8a",
     "#3e7869",
 )
+
+FALLBACK_CATEGORY_ID = "shopping"
+
+PREDEFINED_CATEGORY_ORDER: dict[str, int] = {
+    spec["id"]: idx for idx, spec in enumerate(PREDEFINED_CATEGORIES)
+}
+
+EXCLUDED_ITEM_META: dict[str, tuple[str, str]] = {
+    "income": ("Income", "+"),
+    "refund": ("Refund", "+"),
+    "internal_transfer": ("Internal transfer", ""),
+}

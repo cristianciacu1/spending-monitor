@@ -60,6 +60,15 @@ def test_user() -> AuthenticatedUser:
 
 
 @pytest.fixture()
+def second_user() -> AuthenticatedUser:
+    return AuthenticatedUser(
+        user_id=uuid.UUID("22222222-2222-4222-8222-222222222222"),
+        email="alex.miller@example.com",
+        full_name="Alex Miller",
+    )
+
+
+@pytest.fixture()
 def unauthenticated_client(db_session: Session) -> Generator[TestClient, None, None]:
     app = create_app()
 
@@ -83,6 +92,25 @@ def authenticated_client(
 
     def _override_get_current_user() -> AuthenticatedUser:
         return test_user
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_user] = _override_get_current_user
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture()
+def second_authenticated_client(
+    db_session: Session,
+    second_user: AuthenticatedUser,
+) -> Generator[TestClient, None, None]:
+    app = create_app()
+
+    def _override_get_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    def _override_get_current_user() -> AuthenticatedUser:
+        return second_user
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_current_user] = _override_get_current_user

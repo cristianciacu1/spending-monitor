@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -119,3 +119,95 @@ class ExcludedTransactionItem(ApiModel):
     type: ExcludedItemType
     type_label: str
     display_sign: Literal["+", ""]
+
+
+# ---------------------------------------------------------------------------
+# Months & Budgets
+# ---------------------------------------------------------------------------
+
+
+class MonthNavigation(ApiModel):
+    prev_month: str | None
+    next_month: str | None
+
+
+class MonthCounts(ApiModel):
+    transactions: int
+    excluded: int
+    open_audits: int = 0
+
+
+class MonthSummaryResponse(ApiModel):
+    month: str
+    currency: str
+    navigation: MonthNavigation
+    budget: MonthBudgetSummary
+    counts: MonthCounts
+    category_breakdown: list[CategorySpendSummary]
+
+
+class MonthsListItem(ApiModel):
+    month: str
+    budget: MonthBudgetSummary
+
+
+class MonthsListResponse(ApiModel):
+    currency: str
+    default_month: str | None
+    months: list[MonthsListItem]
+
+
+class UpdateMonthBudgetRequest(ApiModel):
+    target: Annotated[Decimal, Field(gt=0)] | None
+
+
+class UpdateMonthBudgetResponse(ApiModel):
+    month: str
+    currency: str
+    budget: MonthBudgetSummary
+
+
+class MonthExcludedResponse(ApiModel):
+    month: str
+    currency: str
+    items: list[ExcludedTransactionItem]
+
+
+# ---------------------------------------------------------------------------
+# Transactions & Categories
+# ---------------------------------------------------------------------------
+
+
+class MonthTransactionsResponse(ApiModel):
+    month: str
+    currency: str
+    total_month_transaction_count: int
+    filtered_count: int
+    filtered_total_spent: float
+    category_summary: CategorySpendSummary | None
+    items: list[TransactionItem]
+
+
+class UpdateTransactionCategoryRequest(ApiModel):
+    category_id: str = Field(min_length=1)
+
+
+class CategoriesCatalogResponse(ApiModel):
+    custom: list[CategoryRef]
+    predefined: list[CategoryRef]
+
+
+class CreateCategoryRequest(ApiModel):
+    name: str
+    assign_to_transaction_id: str | None = None
+
+
+class CreateCategoryResponse(ApiModel):
+    category: CategoryRef
+    updated_transaction: TransactionItem | None
+
+
+class DeleteCategoryResponse(ApiModel):
+    deleted_category_id: str
+    reassigned_to_category_id: str
+    reassigned_transaction_count: int
