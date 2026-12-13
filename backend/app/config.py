@@ -10,6 +10,13 @@ class Settings(BaseSettings):
     supabase_url: str
     database_url: str
     frontend_origin: str = "http://localhost:5173"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-4o-mini"
+    max_pdf_upload_bytes: int = 10 * 1024 * 1024
+    llm_batch_size: int = 40
+    llm_timeout_seconds: float = 45.0
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

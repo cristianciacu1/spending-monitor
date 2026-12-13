@@ -211,3 +211,24 @@ class DeleteCategoryResponse(ApiModel):
     deleted_category_id: str
     reassigned_to_category_id: str
     reassigned_transaction_count: int
+
+
+# ---------------------------------------------------------------------------
+# PDF Statement Upload
+# ---------------------------------------------------------------------------
+
+
+class PdfImportSummary(ApiModel):
+    imported_expenses: int
+    excluded_items: int
+    skipped_duplicates: int
+
+
+class PdfImportResponse(ApiModel):
+    import_id: str
+    status: Literal["completed"] = "completed"
+    file_name: str
+    detected_bank: str | None
+    latest_month: str | None
+    affected_months: list[str]
+    summary: PdfImportSummary
