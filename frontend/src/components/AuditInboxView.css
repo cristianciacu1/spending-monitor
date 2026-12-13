@@ -1,0 +1,386 @@
+.audit-main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 32px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.audit-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.audit-header-left {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.4px;
+  color: var(--text-primary);
+}
+
+.audit-subtitle {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.audit-progress-cue {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.05px;
+  color: var(--text-secondary);
+}
+
+/* Tablist */
+.audit-tablist {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.audit-tab {
+  position: relative;
+  padding: 10px 16px 12px;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.05px;
+  color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.audit-tab:hover {
+  color: var(--text-primary);
+}
+
+.audit-tab.is-active {
+  color: var(--text-primary);
+  border-bottom-color: var(--primary);
+}
+
+/* Cards */
+.audit-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.audit-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.audit-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.audit-card-amount {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: -0.1px;
+  color: var(--text-primary);
+}
+
+.audit-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.audit-card-title {
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.15px;
+  color: var(--text-primary);
+}
+
+.audit-card-desc {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+/* Expandable linked transactions preview */
+.linked-preview-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.linked-preview-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px;
+  text-align: left;
+}
+
+.linked-preview-label {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  color: var(--text-primary);
+}
+
+.linked-preview-action {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.linked-tx-list {
+  border-top: 1px solid var(--border-default);
+  padding: 6px 13px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.linked-tx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.linked-tx-merchant {
+  color: var(--text-primary);
+}
+
+.linked-tx-date {
+  color: var(--text-secondary);
+}
+
+.linked-tx-amount {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* Options */
+.audit-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.audit-option-box {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.audit-option-box:hover:not(.is-selected) {
+  background-color: #fafbf8;
+}
+
+.audit-option-box.is-selected {
+  background-color: var(--bg-subtle);
+  border-color: var(--primary);
+}
+
+.audit-option-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  text-align: left;
+}
+
+.audit-option-label {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.audit-option-box.is-selected .audit-option-label {
+  font-weight: 500;
+  letter-spacing: 0.05px;
+}
+
+/* Conditional inline cap input */
+.audit-cap-section {
+  border-top: 1px solid var(--border-default);
+  margin: 0 16px 16px;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audit-cap-label {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  color: var(--text-primary);
+}
+
+.audit-cap-input-wrap {
+  position: relative;
+  max-width: 320px;
+  width: 100%;
+}
+
+.audit-cap-prefix {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.audit-cap-input {
+  width: 100%;
+  height: 38px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px 8px 28px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.audit-cap-helper {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+/* Footer */
+.audit-card-footer {
+  border-top: 1px solid var(--border-default);
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.audit-save-btn {
+  padding: 10px 24px;
+}
+
+/* Resolved & Empty States */
+.resolved-meta {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.audit-empty-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 36px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.audit-empty-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--text-primary);
+}
+
+.audit-empty-desc {
+  max-width: 420px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .audit-main {
+    padding: 16px 16px 24px;
+    gap: 16px;
+  }
+
+  .audit-progress-cue {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .audit-tablist {
+    gap: 0;
+  }
+
+  .audit-tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 8px 12px;
+  }
+
+  .audit-card {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .audit-cap-input-wrap {
+    max-width: 100%;
+  }
+
+  .audit-cap-input {
+    height: 44px;
+  }
+
+  .audit-card-footer {
+    justify-content: space-between;
+  }
+
+  .audit-card-footer .btn-ghost {
+    min-height: 44px;
+    padding: 10px 20px;
+  }
+
+  .audit-save-btn {
+    flex: 1;
+    min-height: 44px;
+  }
+}

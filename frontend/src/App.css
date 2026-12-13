@@ -1,0 +1,25 @@
+.ledger-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  background-color: var(--primary);
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 18px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-popover);
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 767px) {
+  .ledger-toast {
+    bottom: 84px;
+  }
+}
