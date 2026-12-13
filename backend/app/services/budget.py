@@ -2,7 +2,12 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.errors import ApiError
-from app.schemas import BudgetStatus, MonthBudgetSummary
+from app.schemas import (
+    BudgetStatus,
+    CashflowStatus,
+    MonthBudgetSummary,
+    MonthCashflowSummary,
+)
 
 ISO_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -79,6 +84,44 @@ def compute_month_budget_summary(
         over_by=float(over_by),
         spent_percentage=float(spent_pct),
         progress_bar_percentage=float(progress_bar_pct),
+        status=status,
+    )
+
+
+def compute_month_cashflow_summary(
+    income: Decimal,
+    spent: Decimal,
+) -> MonthCashflowSummary:
+    income_q = quantize_money(Decimal(income))
+    spent_q = quantize_money(Decimal(spent))
+
+    if income_q <= ZERO_MONEY:
+        return MonthCashflowSummary(
+            income=0.0,
+            saved=None,
+            savings_rate_percentage=None,
+            status="no_income",
+        )
+
+    saved_q = quantize_money(income_q - spent_q)
+    if saved_q == ZERO_MONEY:
+        saved_q = ZERO_MONEY
+
+    savings_rate_pct = quantize_percentage((saved_q / income_q) * Decimal("100"))
+    if savings_rate_pct == ZERO_PCT:
+        savings_rate_pct = ZERO_PCT
+
+    if saved_q > ZERO_MONEY:
+        status: CashflowStatus = "positive"
+    elif saved_q == ZERO_MONEY:
+        status = "break_even"
+    else:
+        status = "deficit"
+
+    return MonthCashflowSummary(
+        income=float(income_q),
+        saved=float(saved_q),
+        savings_rate_percentage=float(savings_rate_pct),
         status=status,
     )
 

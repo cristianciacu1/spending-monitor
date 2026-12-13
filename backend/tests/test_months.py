@@ -231,6 +231,12 @@ def test_month_summary_breakdown_sorting_omits_zero_spend_and_excludes_non_expen
         "progressBarPercentage": 48.0,
         "status": "on_track",
     }
+    assert body["cashflow"] == {
+        "income": 3450.0,
+        "saved": 2730.0,
+        "savingsRatePercentage": 79.1,
+        "status": "positive",
+    }
 
     # Only the 3 categories with spend > 0 are returned; 0-spend categories omitted
     breakdown = body["categoryBreakdown"]
@@ -272,8 +278,102 @@ def test_month_summary_with_zero_transactions_and_no_budget(
             "progressBarPercentage": 0.0,
             "status": "no_budget",
         },
+        "cashflow": {
+            "income": 0.0,
+            "saved": None,
+            "savingsRatePercentage": None,
+            "status": "no_income",
+        },
         "counts": {"transactions": 0, "excluded": 0, "openAudits": 0},
         "categoryBreakdown": [],
+    }
+
+
+def test_month_summary_cashflow_handles_deficit_and_ignores_refunds_and_transfers(
+    authenticated_client: TestClient,
+    db_session: Session,
+    test_user: AuthenticatedUser,
+) -> None:
+    _seed_user(db_session, test_user)
+
+    # Deficit month (income < spent) plus refund & transfer that must not count as income
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 12, 1),
+        merchant="Employer Payroll",
+        amount="2000.00",
+        kind="income",
+    )
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 12, 2),
+        merchant="Side Bonus",
+        amount="500.00",
+        kind="income",
+    )
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 12, 4),
+        merchant="Store Refund",
+        amount="300.00",
+        kind="refund",
+    )
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 12, 5),
+        merchant="Own Savings Transfer",
+        amount="1000.00",
+        kind="internal_transfer",
+    )
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 12, 10),
+        merchant="Major Expense",
+        amount="2875.00",
+        kind="expense",
+        category_id="housing",
+    )
+
+    dec_res = authenticated_client.get("/api/months/2026-12/summary")
+    assert dec_res.status_code == 200
+    assert dec_res.json()["cashflow"] == {
+        "income": 2500.0,
+        "saved": -375.0,
+        "savingsRatePercentage": -15.0,
+        "status": "deficit",
+    }
+
+    # Month with only a refund and an expense -> no_income
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 11, 3),
+        merchant="Card Refund",
+        amount="80.00",
+        kind="refund",
+    )
+    _add_tx(
+        db_session,
+        user_id=test_user.user_id,
+        date=dt.date(2026, 11, 5),
+        merchant="Groceries",
+        amount="120.00",
+        kind="expense",
+        category_id="groceries",
+    )
+
+    nov_res = authenticated_client.get("/api/months/2026-11/summary")
+    assert nov_res.status_code == 200
+    assert nov_res.json()["cashflow"] == {
+        "income": 0.0,
+        "saved": None,
+        "savingsRatePercentage": None,
+        "status": "no_income",
     }
 
 

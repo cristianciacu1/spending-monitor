@@ -285,6 +285,87 @@
   background-color: var(--amber-dot);
 }
 
+/* Summary Card: Monthly Income & Net Saved Strip */
+.summary-cashflow-strip {
+  border-top: 1px solid var(--border-default);
+  padding-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cashflow-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cashflow-metric-saved {
+  grid-column: 2 / span 2;
+}
+
+.cashflow-label {
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  color: var(--text-secondary);
+}
+
+.cashflow-value-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cashflow-amount {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.25px;
+  white-space: nowrap;
+}
+
+.cashflow-income-amount {
+  color: var(--primary-accent);
+}
+
+.cashflow-saved-amount {
+  color: var(--text-primary);
+}
+
+.cashflow-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+
+.cashflow-rate-pill.is-positive {
+  background-color: var(--mint-bg);
+  color: var(--mint-text);
+}
+
+.cashflow-rate-pill.is-neutral {
+  background-color: var(--sage-bg);
+  color: var(--sage-text);
+}
+
+.cashflow-rate-pill.is-deficit {
+  background-color: var(--amber-bg);
+  color: var(--amber-text);
+}
+
 /* 2. Audit Banner */
 .audit-banner {
   background-color: var(--bg-subtle);
@@ -546,6 +627,14 @@
   .categories-card {
     grid-column: span 12;
   }
+
+  .summary-cashflow-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cashflow-metric-saved {
+    grid-column: auto;
+  }
 }
 
 @media (max-width: 767px) {
@@ -568,7 +657,7 @@
 
   .summary-card {
     padding: 16px;
-    gap: 12px;
+    gap: 16px;
   }
 
   .month-label {
@@ -576,7 +665,13 @@
   }
 
   .summary-metrics-grid {
-    gap: 12px;
+    gap: 16px;
+  }
+
+  .summary-kicker {
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.1px;
   }
 
   .summary-amount-line {
@@ -593,6 +688,25 @@
 
   .progress-track {
     height: 8px;
+  }
+
+  .summary-cashflow-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .cashflow-metric {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .cashflow-value-row {
+    justify-content: flex-end;
   }
 
   .audit-banner {

@@ -38,6 +38,20 @@ export function formatCurrency(
   }
 }
 
+export function formatSignedCurrency(
+  amount: number,
+  currency: CurrencyCode = 'EUR',
+  options?: { showDecimals?: boolean },
+): string {
+  if (amount > 0) {
+    return `+${formatCurrency(amount, currency, options)}`;
+  }
+  if (amount < 0) {
+    return `-${formatCurrency(Math.abs(amount), currency, options)}`;
+  }
+  return formatCurrency(0, currency, options);
+}
+
 const isoDateFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',

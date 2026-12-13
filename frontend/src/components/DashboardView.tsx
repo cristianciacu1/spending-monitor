@@ -6,6 +6,7 @@ import {
   formatIsoDate,
   formatIsoMonth,
   formatIsoMonthShort,
+  formatSignedCurrency,
 } from '../lib/formatters';
 import type {
   IsoMonth,
@@ -96,6 +97,23 @@ function DashboardSkeleton() {
               <span
                 className="skeleton skeleton-pill"
                 style={{ width: '100%', height: '100%' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="summary-cashflow-strip">
+          <div className="cashflow-metric">
+            <span className="skeleton" style={{ width: 48, height: 16 }} />
+            <span className="skeleton" style={{ width: 112, height: 28 }} />
+          </div>
+          <div className="cashflow-metric cashflow-metric-saved">
+            <span className="skeleton" style={{ width: 76, height: 16 }} />
+            <div className="cashflow-value-row">
+              <span className="skeleton" style={{ width: 112, height: 28 }} />
+              <span
+                className="skeleton skeleton-pill"
+                style={{ width: 96, height: 20 }}
               />
             </div>
           </div>
@@ -383,7 +401,8 @@ export function DashboardView({
     return <DashboardSkeleton />;
   }
 
-  const { budget, counts, navigation, categoryBreakdown, currency } = summary;
+  const { budget, cashflow, counts, navigation, categoryBreakdown, currency } =
+    summary;
   const monthLabel = formatIsoMonth(summary.month);
   const monthShortLabel = formatIsoMonthShort(summary.month);
   const effectiveSelectedSliceId = categoryBreakdown.some(
@@ -539,6 +558,52 @@ export function DashboardView({
             </div>
           </div>
         </div>
+
+        {cashflow.status !== 'no_income' &&
+          cashflow.income > 0 &&
+          cashflow.saved !== null && (
+            <div
+              className="summary-cashflow-strip"
+              aria-label="Monthly income and net savings"
+            >
+              <div className="cashflow-metric">
+                <span className="cashflow-label">Income</span>
+                <span className="cashflow-amount cashflow-income-amount tabular-nums">
+                  {formatSignedCurrency(cashflow.income, currency)}
+                </span>
+              </div>
+
+              <div className="cashflow-metric cashflow-metric-saved">
+                <span className="cashflow-label">
+                  <span className="desktop-only">Saved</span>
+                  <span className="mobile-only">Saved of income</span>
+                </span>
+                <div className="cashflow-value-row">
+                  <span className="cashflow-amount cashflow-saved-amount tabular-nums">
+                    {formatSignedCurrency(cashflow.saved, currency)}
+                  </span>
+                  {cashflow.savingsRatePercentage !== null && (
+                    <span
+                      className={`cashflow-rate-pill tabular-nums ${
+                        cashflow.status === 'deficit'
+                          ? 'is-deficit'
+                          : cashflow.status === 'break_even'
+                            ? 'is-neutral'
+                            : 'is-positive'
+                      }`}
+                    >
+                      <span className="desktop-only">
+                        {cashflow.savingsRatePercentage.toFixed(1)}% of income
+                      </span>
+                      <span className="mobile-only">
+                        {cashflow.savingsRatePercentage.toFixed(1)}%
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
       </section>
 
       {/* 2. Audit Inbox Notification Banner (hidden when openAudits === 0) */}

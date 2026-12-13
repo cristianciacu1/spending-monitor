@@ -27,6 +27,7 @@ from app.schemas import (
 from app.services.budget import (
     ZERO_MONEY,
     compute_month_budget_summary,
+    compute_month_cashflow_summary,
     compute_share_percentage,
     quantize_money,
     validate_iso_month,
@@ -142,29 +143,33 @@ def get_month_summary(
     )
     target = Decimal(budget_row.target) if budget_row and budget_row.target is not None else None
 
-    expense_stats = db.execute(
+    kind_stats = db.execute(
         select(
+            Transaction.kind,
             func.count(Transaction.id).label("tx_count"),
-            func.coalesce(func.sum(Transaction.amount), 0).label("spent"),
-        ).where(
+            func.coalesce(func.sum(Transaction.amount), 0).label("total"),
+        )
+        .where(
             Transaction.user_id == user_id,
             Transaction.month == month,
-            Transaction.kind == "expense",
         )
-    ).one()
-    expense_count = int(expense_stats.tx_count or 0)
-    total_spent = Decimal(expense_stats.spent or 0)
+        .group_by(Transaction.kind)
+    ).all()
 
-    excluded_count = int(
-        db.scalar(
-            select(func.count(Transaction.id)).where(
-                Transaction.user_id == user_id,
-                Transaction.month == month,
-                Transaction.kind != "expense",
-            )
-        )
-        or 0
-    )
+    expense_count = 0
+    total_spent = ZERO_MONEY
+    total_income = ZERO_MONEY
+    excluded_count = 0
+    for row in kind_stats:
+        row_count = int(row.tx_count or 0)
+        row_total = Decimal(row.total or 0)
+        if row.kind == "expense":
+            expense_count = row_count
+            total_spent = row_total
+        else:
+            excluded_count += row_count
+            if row.kind == "income":
+                total_income = row_total
 
     breakdown_rows = db.execute(
         select(
@@ -212,6 +217,7 @@ def get_month_summary(
         currency=profile.currency,
         navigation=MonthNavigation(prev_month=prev_month, next_month=next_month),
         budget=compute_month_budget_summary(total_spent, target),
+        cashflow=compute_month_cashflow_summary(total_income, total_spent),
         counts=MonthCounts(
             transactions=expense_count,
             excluded=excluded_count,

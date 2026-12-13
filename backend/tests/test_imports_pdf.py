@@ -317,6 +317,12 @@ def test_import_pdf_end_to_end_dedup_excluded_and_dashboard_queries(
     assert nov_summary["budget"]["spent"] == 1550.0
     assert nov_summary["budget"]["target"] == 1500.0
     assert nov_summary["budget"]["status"] == "over_budget"
+    assert nov_summary["cashflow"] == {
+        "income": 6500.0,
+        "saved": 4950.0,
+        "savingsRatePercentage": 76.2,
+        "status": "positive",
+    }
     assert nov_summary["counts"] == {"transactions": 4, "excluded": 2, "openAudits": 0}
 
     # Verify both same-day Bergbahn charges exist in November transport transactions
@@ -330,6 +336,12 @@ def test_import_pdf_end_to_end_dedup_excluded_and_dashboard_queries(
     # Verify October captured the Oct 31 trade-date Coop purchase (booked Nov 2) + 3 excluded items
     oct_summary = authenticated_client.get("/api/months/2026-10/summary").json()
     assert oct_summary["budget"]["spent"] == 42.5
+    assert oct_summary["cashflow"] == {
+        "income": 0.0,
+        "saved": None,
+        "savingsRatePercentage": None,
+        "status": "no_income",
+    }
     assert oct_summary["counts"] == {"transactions": 1, "excluded": 3, "openAudits": 0}
 
     # Verify excluded items classification across Oct & Nov

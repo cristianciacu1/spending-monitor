@@ -5,6 +5,7 @@ import pytest
 from app.errors import ApiError
 from app.services.budget import (
     compute_month_budget_summary,
+    compute_month_cashflow_summary,
     compute_share_percentage,
     quantize_money,
     validate_iso_month,
@@ -92,6 +93,57 @@ def test_compute_share_percentage_handles_zero_total_and_rounding() -> None:
     assert compute_share_percentage(Decimal("280.40"), Decimal("1420.00")) == 19.7
     # 1 / 200 * 100 = 0.5, 3 / 800 * 100 = 0.375 -> 0.4
     assert compute_share_percentage(Decimal("3.00"), Decimal("800.00")) == 0.4
+
+
+def test_compute_month_cashflow_summary_positive_matches_design_example() -> None:
+    dec = compute_month_cashflow_summary(Decimal("3450.00"), Decimal("1420.00"))
+    assert dec.model_dump(by_alias=True) == {
+        "income": 3450.0,
+        "saved": 2030.0,
+        "savingsRatePercentage": 58.8,
+        "status": "positive",
+    }
+
+    zero_spend = compute_month_cashflow_summary(Decimal("3450.00"), Decimal("0.00"))
+    assert zero_spend.model_dump(by_alias=True) == {
+        "income": 3450.0,
+        "saved": 3450.0,
+        "savingsRatePercentage": 100.0,
+        "status": "positive",
+    }
+
+
+def test_compute_month_cashflow_summary_break_even_deficit_and_no_income() -> None:
+    break_even = compute_month_cashflow_summary(Decimal("2000.00"), Decimal("2000.00"))
+    assert break_even.model_dump(by_alias=True) == {
+        "income": 2000.0,
+        "saved": 0.0,
+        "savingsRatePercentage": 0.0,
+        "status": "break_even",
+    }
+
+    deficit = compute_month_cashflow_summary(Decimal("3000.00"), Decimal("3450.00"))
+    assert deficit.model_dump(by_alias=True) == {
+        "income": 3000.0,
+        "saved": -450.0,
+        "savingsRatePercentage": -15.0,
+        "status": "deficit",
+    }
+
+    # Tiny deficit rounds rate to 0.0 (never -0.0)
+    tiny_deficit = compute_month_cashflow_summary(Decimal("100000.00"), Decimal("100000.01"))
+    assert tiny_deficit.status == "deficit"
+    assert tiny_deficit.saved == -0.01
+    assert tiny_deficit.savings_rate_percentage == 0.0
+    assert str(tiny_deficit.savings_rate_percentage) == "0.0"
+
+    no_income = compute_month_cashflow_summary(Decimal("0.00"), Decimal("1420.00"))
+    assert no_income.model_dump(by_alias=True) == {
+        "income": 0.0,
+        "saved": None,
+        "savingsRatePercentage": None,
+        "status": "no_income",
+    }
 
 
 def test_quantize_money_uses_round_half_up() -> None:

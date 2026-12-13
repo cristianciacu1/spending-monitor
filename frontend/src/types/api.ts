@@ -15,6 +15,7 @@ export type IsoDate = string; // e.g. "2026-12-11"
 export type CurrencyCode = string; // e.g. "EUR"
 
 export type BudgetStatus = 'on_track' | 'over_budget' | 'no_budget';
+export type CashflowStatus = 'positive' | 'break_even' | 'deficit' | 'no_income';
 export type ExcludedItemType = 'income' | 'refund' | 'internal_transfer';
 export type AdvisorTone = 'Direct' | 'Supportive' | 'Analytical';
 
@@ -106,6 +107,13 @@ export interface MonthBudgetSummary {
   status: BudgetStatus;
 }
 
+export interface MonthCashflowSummary {
+  income: number;
+  saved: number | null;
+  savingsRatePercentage: number | null;
+  status: CashflowStatus;
+}
+
 export interface CategorySpendSummary {
   category: CategoryRef;
   spent: number;
@@ -146,6 +154,7 @@ export interface MonthSummaryResponse {
     nextMonth: IsoMonth | null;
   };
   budget: MonthBudgetSummary;
+  cashflow: MonthCashflowSummary;
   counts: {
     transactions: number;
     excluded: number;

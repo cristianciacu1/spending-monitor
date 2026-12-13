@@ -97,6 +97,29 @@ Pre-computed spent-vs-budget state for a single month.
 - `spentPercentage`: `round((spent / target) * 100, 1)` (unclamped — e.g. `103.2` when over budget).
 - `progressBarPercentage`: `clamp(spentPercentage, 0, 100)`.
 
+### `MonthCashflowSummary`
+Pre-computed monthly income and net savings state for a single month.
+
+```json
+{
+  "income": 3450.0,
+  "saved": 2030.0,
+  "savingsRatePercentage": 58.8,
+  "status": "positive"
+}
+```
+
+**Computation rules (enforced by backend):**
+- `income`: sum of `Transaction.amount` for the month where `kind === "income"`, rounded to 2 decimal places (`refund` and `internal_transfer` are excluded).
+- When `income <= 0`: `income = 0`, `saved = null`, `savingsRatePercentage = null`, `status = "no_income"`.
+- When `income > 0`:
+  - `saved`: `round(income - spent, 2)` (negative when `spent > income`).
+  - `savingsRatePercentage`: `round((saved / income) * 100, 1)` (unclamped; `-0.0` normalized to `0.0`).
+  - `status`:
+    - `"positive"` when `saved > 0`
+    - `"break_even"` when `saved === 0`
+    - `"deficit"` when `saved < 0`
+
 ### `CategorySpendSummary`
 Pre-computed spend summary for one category in a given month.
 
@@ -246,7 +269,7 @@ Synchronous endpoint for v1: parses the uploaded digital bank statement PDF (v1 
 #### 4. Monthly Summary & Category Breakdown
 **`GET /api/months/:month/summary`**
 
-Powers the Dashboard header (spent vs. budget), progress bar, excluded-items count, Spending Donut, and Categories list.
+Powers the Dashboard header (spent vs. budget, income & net saved cashflow strip), progress bar, excluded-items count, Spending Donut, and Categories list.
 
 - **Path params:** `month` (`YYYY-MM`, e.g. `2026-12`)
 - **Sorting:** `categoryBreakdown` sorted by `spent DESC`, tie-breaker `category.name ASC`.
@@ -269,6 +292,12 @@ Powers the Dashboard header (spent vs. budget), progress bar, excluded-items cou
     "spentPercentage": 94.7,
     "progressBarPercentage": 94.7,
     "status": "on_track"
+  },
+  "cashflow": {
+    "income": 3450.0,
+    "saved": 2030.0,
+    "savingsRatePercentage": 58.8,
+    "status": "positive"
   },
   "counts": {
     "transactions": 50,

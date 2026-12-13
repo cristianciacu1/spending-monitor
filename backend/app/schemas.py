@@ -6,6 +6,7 @@ from pydantic.alias_generators import to_camel
 
 AdvisorTone = Literal["Direct", "Supportive", "Analytical"]
 BudgetStatus = Literal["on_track", "over_budget", "no_budget"]
+CashflowStatus = Literal["positive", "break_even", "deficit", "no_income"]
 ExcludedItemType = Literal["income", "refund", "internal_transfer"]
 
 
@@ -90,6 +91,13 @@ class MonthBudgetSummary(ApiModel):
     status: BudgetStatus
 
 
+class MonthCashflowSummary(ApiModel):
+    income: float
+    saved: float | None
+    savings_rate_percentage: float | None
+    status: CashflowStatus
+
+
 class CategorySpendSummary(ApiModel):
     category: CategoryRef
     spent: float
@@ -142,6 +150,7 @@ class MonthSummaryResponse(ApiModel):
     currency: str
     navigation: MonthNavigation
     budget: MonthBudgetSummary
+    cashflow: MonthCashflowSummary
     counts: MonthCounts
     category_breakdown: list[CategorySpendSummary]
 

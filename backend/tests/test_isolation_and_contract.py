@@ -140,6 +140,12 @@ def test_strict_user_isolation_across_months_transactions_and_categories(
     a_dec_summary = authenticated_client.get("/api/months/2026-12/summary").json()
     assert a_dec_summary["budget"]["spent"] == 0.0
     assert a_dec_summary["budget"]["status"] == "no_budget"
+    assert a_dec_summary["cashflow"] == {
+        "income": 0.0,
+        "saved": None,
+        "savingsRatePercentage": None,
+        "status": "no_income",
+    }
     assert a_dec_summary["counts"] == {"transactions": 0, "excluded": 0, "openAudits": 0}
     assert a_dec_summary["categoryBreakdown"] == []
 
