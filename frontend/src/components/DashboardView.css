@@ -5,6 +5,130 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
+  transition: opacity 160ms ease;
+}
+
+.dashboard-main.is-refetching {
+  opacity: 0.72;
+}
+
+.state-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.state-card-welcome {
+  padding: 56px 24px;
+}
+
+.state-card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  background-color: var(--sage-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.state-card-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.3px;
+  color: var(--text-primary);
+}
+
+.state-card-subtitle {
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.inline-error-banner {
+  background-color: var(--amber-bg);
+  color: var(--amber-text);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.categories-empty-state {
+  padding: 36px 24px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.excluded-panel-status {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+/* Dashboard Skeleton Elements */
+.donut-skeleton-wrap {
+  position: relative;
+  width: 204px;
+  height: 204px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.donut-skeleton-ring {
+  width: 196px;
+  height: 196px;
+  border-radius: 50%;
+}
+
+.donut-skeleton-hole {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.donut-legend-skeleton-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+.category-row-skeleton {
+  cursor: default;
+}
+
+.category-row-skeleton:hover {
+  background-color: transparent;
 }
 
 /* 1. Summary Card */

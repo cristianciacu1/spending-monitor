@@ -270,3 +270,42 @@ p {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* Shimmer Skeleton Placeholders */
+@keyframes ledgerShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    var(--bg-muted) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: ledgerShimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-pill {
+  border-radius: var(--radius-pill);
+}
+
+.skeleton-circle {
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background: var(--bg-subtle);
+  }
+}

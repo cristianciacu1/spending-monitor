@@ -62,11 +62,15 @@ export interface UpdateProfileRequest {
 export type UpdateProfileResponse = ProfileResponse;
 
 // ---------------------------------------------------------------------------
-// CSV Upload
+// PDF Statement Upload
 // ---------------------------------------------------------------------------
 
-/** POST /api/imports/csv (multipart/form-data with "file" field) */
-export interface CsvImportResponse {
+export type StatementType =
+  | 'ubs_bank_statement'
+  | 'ubs_credit_card_statement';
+
+/** POST /api/imports/pdf (multipart/form-data with "file" + "statementType") */
+export interface PdfImportResponse {
   importId: string;
   status: 'completed';
   fileName: string;

@@ -175,6 +175,15 @@
   color: var(--text-secondary);
 }
 
+.settings-inline-error {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--amber-text);
+  background-color: var(--amber-bg);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
 .settings-save-btn {
   min-height: 40px;
   font-size: 12px;

@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { icons } from '../assets/icons';
-import type { FinancialProfile } from '../types/ledger';
+import type { AccountProfile } from '../types/api';
 import './AppShell.css';
 
 interface AppShellProps {
   openAuditCount: number;
-  profile: FinancialProfile;
+  account: AccountProfile;
+  hasDataFetchError?: boolean;
   onOpenUpload: () => void;
   onOpenMobileSettings: () => void;
   isDimmed?: boolean;
@@ -15,7 +16,8 @@ interface AppShellProps {
 
 export function AppShell({
   openAuditCount,
-  profile,
+  account,
+  hasDataFetchError = false,
   onOpenUpload,
   onOpenMobileSettings,
   isDimmed = false,
@@ -96,16 +98,16 @@ export function AppShell({
                 height={18}
                 className="icon-img"
               />
-              <span>Upload CSV</span>
+              <span>Upload PDF</span>
             </button>
 
             <Link
               to="/settings"
               className="account-pill"
-              aria-label={`Account menu for ${profile.name}`}
+              aria-label={`Account menu for ${account.name}`}
             >
-              <span className="account-avatar">{profile.initials}</span>
-              <span className="account-name">{profile.firstName}</span>
+              <span className="account-avatar">{account.initials}</span>
+              <span className="account-name">{account.firstName}</span>
             </Link>
           </div>
         </div>
@@ -135,15 +137,37 @@ export function AppShell({
             type="button"
             className="mobile-avatar-btn"
             onClick={onOpenMobileSettings}
-            aria-label={`Open Settings for ${profile.name}`}
+            aria-label={`Open Settings for ${account.name}`}
           >
-            {profile.initials}
+            {account.initials}
           </button>
         </div>
       </header>
 
       {/* Main Content */}
-      <div className="app-content">{children}</div>
+      <div className="app-content">
+        {hasDataFetchError && (
+          <div className="data-alert-wrap">
+            <div className="data-alert-bar" role="alert" aria-live="assertive">
+              <div className="data-alert-left">
+                <span className="audit-dot" aria-hidden="true" />
+                <span className="data-alert-text">
+                  We couldn&apos;t retrieve your data right now. Try reloading
+                  the page.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="data-alert-reload-btn"
+                onClick={() => window.location.reload()}
+              >
+                Reload page
+              </button>
+            </div>
+          </div>
+        )}
+        {children}
+      </div>
 
       {/* Mobile Bottom Navigation */}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">

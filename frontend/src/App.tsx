@@ -1,4 +1,10 @@
-import { useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Navigate, Route, Routes, useMatch, useNavigate } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { AuditInboxView } from './components/AuditInboxView';
@@ -10,292 +16,233 @@ import { TransactionsView } from './components/TransactionsView';
 import { UploadCsvModal } from './components/UploadCsvModal';
 import { useAuth } from './context/useAuth';
 import {
-  CUSTOM_CATEGORY_PALETTE,
-  INITIAL_ADVISOR_MEMORY,
-  INITIAL_AUDIT_CARDS,
-  INITIAL_CATEGORIES,
-  INITIAL_EXCLUDED_ITEMS,
-  INITIAL_PROFILE,
-  INITIAL_TRANSACTIONS,
-  type TransactionRecord,
-} from './data/mockData';
+  apiClient,
+  clearDataFetchErrors,
+  getErrorMessage,
+  getHasDataFetchError,
+  isAbortError,
+  subscribeDataFetchError,
+} from './lib/apiClient';
 import type {
-  AdvisorMemoryItem,
-  AuditCardItem,
-  Category,
-  FinancialProfile,
-  MonthKey,
-} from './types/ledger';
+  AccountProfile,
+  CategoriesCatalogResponse,
+  DeleteCategoryResponse,
+  IsoMonth,
+  PdfImportResponse,
+} from './types/api';
 import './App.css';
 
-export default function App() {
+interface MonthsFetchState {
+  settledKey: string | null;
+  error: string | null;
+}
+
+interface CategoriesFetchState {
+  settledKey: string | null;
+  catalog: CategoriesCatalogResponse | null;
+}
+
+interface AuthenticatedAppProps {
+  account: AccountProfile;
+  onRefreshProfile: () => Promise<unknown>;
+  onSignOut: () => Promise<void>;
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+}
+
+function formatImportToast(result: PdfImportResponse): string {
+  const { importedExpenses, excludedItems, skippedDuplicates } = result.summary;
+
+  if (importedExpenses === 0 && excludedItems === 0 && skippedDuplicates > 0) {
+    return `No new transactions · ${skippedDuplicates} ${skippedDuplicates === 1 ? 'duplicate' : 'duplicates'} skipped`;
+  }
+
+  const parts = [
+    `Imported ${importedExpenses} ${importedExpenses === 1 ? 'expense' : 'expenses'}`,
+    `${excludedItems} excluded`,
+  ];
+  if (skippedDuplicates > 0) {
+    parts.push(
+      `${skippedDuplicates} ${skippedDuplicates === 1 ? 'duplicate' : 'duplicates'} skipped`,
+    );
+  }
+  return parts.join(' · ');
+}
+
+function AuthenticatedApp({
+  account,
+  onRefreshProfile,
+  onSignOut,
+  toastMessage,
+  showToast,
+}: AuthenticatedAppProps) {
   const navigate = useNavigate();
   const isDashboardRoute = Boolean(useMatch('/dashboard'));
-  const { session, account, isLoading: isAuthLoading, signOut } = useAuth();
 
-  const [monthKey, setMonthKey] = useState<MonthKey>('2026-12');
-  const [profile, setProfile] = useState<FinancialProfile>(INITIAL_PROFILE);
-  const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
-  const [transactions, setTransactions] =
-    useState<TransactionRecord[]>(INITIAL_TRANSACTIONS);
-  const [auditCards, setAuditCards] =
-    useState<AuditCardItem[]>(INITIAL_AUDIT_CARDS);
-  const [advisorMemories, setAdvisorMemories] = useState<AdvisorMemoryItem[]>(
-    INITIAL_ADVISOR_MEMORY,
-  );
+  // Shared months state (initialized from GET /api/months -> defaultMonth)
+  const [activeMonth, setActiveMonth] = useState<IsoMonth | null>(null);
+  const [monthsReloadNonce, setMonthsReloadNonce] = useState(0);
+  const [monthsState, setMonthsState] = useState<MonthsFetchState>({
+    settledKey: null,
+    error: null,
+  });
+
+  // Shared categories catalog (used by CategoryDrawer and SettingsView)
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [categoriesState, setCategoriesState] = useState<CategoriesFetchState>({
+    settledKey: null,
+    catalog: null,
+  });
 
   // Overlays & filters
   const [drawerCategoryId, setDrawerCategoryId] = useState<string | null>(null);
   const [txCategoryFilter, setTxCategoryFilter] = useState<string>('all');
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const visibleDrawerCategoryId = isDashboardRoute ? drawerCategoryId : null;
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((cur) => (cur === msg ? null : cur));
-    }, 3200);
-  };
+  const monthsRequestKey = String(monthsReloadNonce);
+  useEffect(() => {
+    const controller = new AbortController();
 
-  const openAuditCount = auditCards.filter((c) => c.status === 'open').length;
+    apiClient
+      .getMonths(controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setActiveMonth((current) => {
+          if (current && response.months.some((m) => m.month === current)) {
+            return current;
+          }
+          return response.defaultMonth;
+        });
+        setMonthsState({ settledKey: monthsRequestKey, error: null });
+      })
+      .catch((error: unknown) => {
+        if (isAbortError(error) || controller.signal.aborted) return;
+        setMonthsState({
+          settledKey: monthsRequestKey,
+          error: getErrorMessage(error, 'Unable to load available months.'),
+        });
+      });
 
-  const handleChangeTransactionCategory = (
-    txId: string,
-    newCategoryId: string,
-  ) => {
-    const targetCat = categories.find((c) => c.id === newCategoryId);
-    setTransactions((prev) =>
-      prev.map((tx) => {
-        if (tx.id !== txId) return tx;
-        return {
-          ...tx,
-          categoryId: newCategoryId,
-          isCustomRule: Boolean(targetCat?.isCustom),
-          aiReasoning: targetCat?.isCustom
-            ? `Assigned to your saved custom category '${targetCat.name}'.`
-            : `Updated to ${targetCat?.name ?? newCategoryId} by you.`,
-          shortReasoning: targetCat?.isCustom
-            ? 'Saved custom rule'
-            : `Categorized as ${targetCat?.name ?? newCategoryId}`,
-        };
-      }),
-    );
-    if (targetCat) {
-      showToast(`Moved transaction to ${targetCat.name}`);
-    }
-  };
-
-  const handleCreateCustomCategory = (name: string, assignToTxId?: string) => {
-    const slug =
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '') || `custom-${Date.now()}`;
-    const existing = categories.find(
-      (c) => c.name.toLowerCase() === name.toLowerCase(),
-    );
-
-    let categoryId = existing?.id ?? slug;
-    if (!existing) {
-      if (categories.some((c) => c.id === categoryId)) {
-        categoryId = `${slug}-${Date.now()}`;
-      }
-      const customCount = categories.filter((c) => c.isCustom).length;
-      const color =
-        CUSTOM_CATEGORY_PALETTE[customCount % CUSTOM_CATEGORY_PALETTE.length];
-      const newCat: Category = {
-        id: categoryId,
-        name,
-        shortName: name,
-        color,
-        isCustom: true,
-      };
-      setCategories((prev) => [...prev, newCat]);
-    }
-
-    if (assignToTxId) {
-      setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.id === assignToTxId
-            ? {
-                ...tx,
-                categoryId,
-                isCustomRule: true,
-                aiReasoning: `Assigned to your saved custom category '${name}'.`,
-                shortReasoning: 'Saved custom rule',
-              }
-            : tx,
-        ),
-      );
-    }
-
-    showToast(`Saved custom category "${name}"`);
-  };
-
-  const handleRemoveCustomCategory = (categoryId: string) => {
-    const target = categories.find((c) => c.id === categoryId);
-    setCategories((prev) => prev.filter((c) => c.id !== categoryId));
-    setTransactions((prev) =>
-      prev.map((tx) =>
-        tx.categoryId === categoryId
-          ? {
-              ...tx,
-              categoryId: 'shopping',
-              isCustomRule: false,
-            }
-          : tx,
-      ),
-    );
-    if (txCategoryFilter === categoryId) {
-      setTxCategoryFilter('all');
-    }
-    if (target) {
-      showToast(`Removed custom category "${target.name}"`);
-    }
-  };
-
-  const handleResolveAuditCard = (
-    cardId: string,
-    selectedOptionId: string,
-    capAmount?: number,
-  ) => {
-    const card = auditCards.find((c) => c.id === cardId);
-    if (!card) return;
-    const option = card.options.find((o) => o.id === selectedOptionId);
-    if (!option) return;
-
-    const summary =
-      option.hasCapInput && capAmount
-        ? `Saved soft cap of €${capAmount}/mo (${option.label})`
-        : `Response saved: ${option.label}`;
-
-    setAuditCards((prev) =>
-      prev.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              status: 'resolved',
-              resolvedSummary: summary,
-              resolvedDate: 'Just now',
-            }
-          : c,
-      ),
-    );
-
-    if (option.hasCapInput && capAmount) {
-      const cat = categories.find((c) => c.id === card.categoryId);
-      const memTitle = `Soft cap: €${capAmount}/mo ${cat?.shortName ?? 'Spending'}`;
-      setAdvisorMemories((prev) => [
-        {
-          id: `mem-${Date.now()}`,
-          title: memTitle,
-          subtitle: 'Soft Cap · Dec 2026',
-        },
-        ...prev.filter((m) => m.title !== memTitle),
-      ]);
-    } else if (option.memoryKind === 'Expected Recurring') {
-      setAdvisorMemories((prev) => [
-        {
-          id: `mem-${Date.now()}`,
-          title: card.title,
-          subtitle: 'Expected Recurring',
-        },
-        ...prev,
-      ]);
-    }
-
-    showToast('Audit response saved to Advisor Memory');
-  };
-
-  const handleDismissAuditCard = (cardId: string) => {
-    setAuditCards((prev) =>
-      prev.map((c) => (c.id === cardId ? { ...c, status: 'dismissed' } : c)),
-    );
-    showToast('Audit item dismissed');
-  };
-
-  const handleSaveProfile = (
-    monthlyTarget: number,
-    advisorTone: FinancialProfile['advisorTone'],
-  ) => {
-    setProfile((prev) => ({ ...prev, monthlyTarget, advisorTone }));
-    showToast(
-      `Monthly target updated to €${monthlyTarget.toLocaleString('en-US')}`,
-    );
-  };
-
-  const handleDeleteMemory = (memoryId: string) => {
-    setAdvisorMemories((prev) => prev.filter((m) => m.id !== memoryId));
-    showToast('Removed Advisor Memory rule');
-  };
-
-  const handleImportSampleCsv = (fileName: string) => {
-    const newTx: TransactionRecord = {
-      id: `tx-csv-${Date.now()}`,
-      month: '2026-12',
-      merchant: 'BioLaden Prenzlauer Berg',
-      date: 'Dec 12',
-      amount: 18.6,
-      categoryId: 'groceries',
-      aiReasoning: `Imported from ${fileName} · Recognized as organic grocery store.`,
+    return () => {
+      controller.abort();
     };
-    setTransactions((prev) => [newTx, ...prev]);
-    setMonthKey('2026-12');
-    showToast(`Imported 1 new transaction from ${fileName}`);
-  };
+  }, [monthsRequestKey]);
 
-  const handleOpenFullTransactionsFromDrawer = (categoryId: string) => {
-    setDrawerCategoryId(null);
-    setTxCategoryFilter(categoryId);
-    navigate('/transactions');
-  };
+  const categoriesRequestKey = String(refreshTrigger);
+  useEffect(() => {
+    const controller = new AbortController();
 
-  const handleSignOut = async () => {
-    try {
-      await signOut();
-      setIsMobileSettingsOpen(false);
-      setDrawerCategoryId(null);
-      navigate('/login', { replace: true });
-    } catch {
-      showToast('Unable to sign out. Please try again.');
-    }
-  };
+    apiClient
+      .getCategories(controller.signal)
+      .then((catalog) => {
+        if (controller.signal.aborted) return;
+        setCategoriesState({ settledKey: categoriesRequestKey, catalog });
+      })
+      .catch((error: unknown) => {
+        if (isAbortError(error) || controller.signal.aborted) return;
+        setCategoriesState((prev) => ({
+          settledKey: categoriesRequestKey,
+          catalog: prev.catalog,
+        }));
+      });
 
-  const effectiveProfile: FinancialProfile = account
-    ? {
-        ...profile,
-        name: account.name,
-        firstName: account.firstName,
-        initials: account.initials,
-        email: account.email,
+    return () => {
+      controller.abort();
+    };
+  }, [categoriesRequestKey]);
+
+  // Silently retry loading months & categories on tab focus if backend was unreachable
+  useEffect(() => {
+    if (!monthsState.error && categoriesState.catalog !== null) return;
+    const handleFocus = () => {
+      if (monthsState.error) {
+        setMonthsReloadNonce((n) => n + 1);
       }
-    : profile;
+      if (categoriesState.catalog === null) {
+        setRefreshTrigger((n) => n + 1);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [monthsState.error, categoriesState.catalog]);
 
-  if (isAuthLoading) {
-    return (
-      <div className="auth-loading-screen" role="status" aria-live="polite">
-        Loading Ledgerly...
-      </div>
-    );
-  }
+  const handleDataMutated = useCallback(() => {
+    setRefreshTrigger((n) => n + 1);
+  }, []);
 
-  if (!session) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginView />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    );
-  }
+  const handleProfileSaved = useCallback(() => {
+    setRefreshTrigger((n) => n + 1);
+    setMonthsReloadNonce((n) => n + 1);
+  }, []);
+
+  const handleImportCompleted = useCallback(
+    (result: PdfImportResponse) => {
+      setIsUploadOpen(false);
+      if (result.latestMonth) {
+        setActiveMonth(result.latestMonth);
+      }
+      setMonthsReloadNonce((n) => n + 1);
+      setRefreshTrigger((n) => n + 1);
+      void onRefreshProfile();
+      showToast(formatImportToast(result));
+    },
+    [onRefreshProfile, showToast],
+  );
+
+  const handleCategoryDeleted = useCallback(
+    (result: DeleteCategoryResponse, categoryName: string) => {
+      setTxCategoryFilter((cur) =>
+        cur === result.deletedCategoryId ? 'all' : cur,
+      );
+      setDrawerCategoryId((cur) =>
+        cur === result.deletedCategoryId ? null : cur,
+      );
+      setRefreshTrigger((n) => n + 1);
+
+      if (result.reassignedTransactionCount > 0) {
+        const count = result.reassignedTransactionCount;
+        showToast(
+          `Removed "${categoryName}" · ${count} ${count === 1 ? 'transaction' : 'transactions'} reassigned`,
+        );
+      } else {
+        showToast(`Removed custom category "${categoryName}"`);
+      }
+    },
+    [showToast],
+  );
+
+  const handleOpenFullTransactionsFromDrawer = useCallback(
+    (categoryId: string) => {
+      setDrawerCategoryId(null);
+      setTxCategoryFilter(categoryId);
+      navigate('/transactions');
+    },
+    [navigate],
+  );
+
+  const handleSignOutFromShell = useCallback(async () => {
+    setIsMobileSettingsOpen(false);
+    setDrawerCategoryId(null);
+    await onSignOut();
+  }, [onSignOut]);
+
+  const isMonthsLoading = monthsState.settledKey !== monthsRequestKey;
+  const isCategoriesLoading =
+    categoriesState.settledKey !== categoriesRequestKey;
+  const hasDataFetchError = useSyncExternalStore(
+    subscribeDataFetchError,
+    getHasDataFetchError,
+  );
 
   return (
     <>
       <AppShell
-        openAuditCount={openAuditCount}
-        profile={effectiveProfile}
+        openAuditCount={0}
+        account={account}
+        hasDataFetchError={hasDataFetchError}
         onOpenUpload={() => setIsUploadOpen(true)}
         onOpenMobileSettings={() => setIsMobileSettingsOpen(true)}
         isDimmed={Boolean(visibleDrawerCategoryId) || isMobileSettingsOpen}
@@ -307,15 +254,14 @@ export default function App() {
             path="/dashboard"
             element={
               <DashboardView
-                monthKey={monthKey}
-                onChangeMonth={setMonthKey}
-                monthlyTarget={effectiveProfile.monthlyTarget}
-                categories={categories}
-                transactions={transactions}
-                excludedItems={INITIAL_EXCLUDED_ITEMS}
-                openAuditCount={openAuditCount}
+                activeMonth={activeMonth}
+                onChangeMonth={setActiveMonth}
+                isMonthsLoading={isMonthsLoading}
+                monthsError={monthsState.error}
+                refreshTrigger={refreshTrigger}
                 onOpenAuditInbox={() => navigate('/audit')}
                 onOpenCategoryDrawer={(catId) => setDrawerCategoryId(catId)}
+                onOpenUpload={() => setIsUploadOpen(true)}
               />
             }
           />
@@ -323,39 +269,30 @@ export default function App() {
             path="/transactions"
             element={
               <TransactionsView
-                monthKey={monthKey}
-                categories={categories}
-                transactions={transactions}
-                initialCategoryFilter={txCategoryFilter}
+                activeMonth={activeMonth}
+                isMonthsLoading={isMonthsLoading}
+                monthsError={monthsState.error}
+                categoryFilter={txCategoryFilter}
                 onChangeCategoryFilter={setTxCategoryFilter}
-                onChangeTransactionCategory={handleChangeTransactionCategory}
-                onCreateCustomCategory={handleCreateCustomCategory}
+                refreshTrigger={refreshTrigger}
+                onDataMutated={handleDataMutated}
+                onOpenUpload={() => setIsUploadOpen(true)}
+                onShowToast={showToast}
               />
             }
           />
-          <Route
-            path="/audit"
-            element={
-              <AuditInboxView
-                monthKey={monthKey}
-                auditCards={auditCards}
-                transactions={transactions}
-                onResolveCard={handleResolveAuditCard}
-                onDismissCard={handleDismissAuditCard}
-              />
-            }
-          />
+          <Route path="/audit" element={<AuditInboxView />} />
           <Route
             path="/settings"
             element={
               <SettingsView
-                profile={effectiveProfile}
-                categories={categories}
-                advisorMemories={advisorMemories}
-                onSaveProfile={handleSaveProfile}
-                onRemoveCustomCategory={handleRemoveCustomCategory}
-                onDeleteMemory={handleDeleteMemory}
-                onSignOut={handleSignOut}
+                activeMonth={activeMonth}
+                categoriesCatalog={categoriesState.catalog}
+                isCategoriesLoading={isCategoriesLoading}
+                onProfileSaved={handleProfileSaved}
+                onCategoryDeleted={handleCategoryDeleted}
+                onSignOut={handleSignOutFromShell}
+                onShowToast={showToast}
               />
             }
           />
@@ -365,23 +302,23 @@ export default function App() {
 
       <CategoryDrawer
         categoryId={visibleDrawerCategoryId}
-        monthKey={monthKey}
-        categories={categories}
-        transactions={transactions}
+        monthKey={activeMonth}
+        categoriesCatalog={categoriesState.catalog}
         onClose={() => setDrawerCategoryId(null)}
-        onChangeTransactionCategory={handleChangeTransactionCategory}
+        onTransactionUpdated={handleDataMutated}
         onOpenFullTransactions={handleOpenFullTransactionsFromDrawer}
+        onShowToast={showToast}
       />
 
       {isMobileSettingsOpen && (
         <SettingsView
-          profile={effectiveProfile}
-          categories={categories}
-          advisorMemories={advisorMemories}
-          onSaveProfile={handleSaveProfile}
-          onRemoveCustomCategory={handleRemoveCustomCategory}
-          onDeleteMemory={handleDeleteMemory}
-          onSignOut={handleSignOut}
+          activeMonth={activeMonth}
+          categoriesCatalog={categoriesState.catalog}
+          isCategoriesLoading={isCategoriesLoading}
+          onProfileSaved={handleProfileSaved}
+          onCategoryDeleted={handleCategoryDeleted}
+          onSignOut={handleSignOutFromShell}
+          onShowToast={showToast}
           isModal
           onCloseModal={() => setIsMobileSettingsOpen(false)}
         />
@@ -390,7 +327,7 @@ export default function App() {
       <UploadCsvModal
         isOpen={isUploadOpen}
         onClose={() => setIsUploadOpen(false)}
-        onImportSample={handleImportSampleCsv}
+        onImportCompleted={handleImportCompleted}
       />
 
       {toastMessage && (
@@ -399,5 +336,76 @@ export default function App() {
         </div>
       )}
     </>
+  );
+}
+
+export default function App() {
+  const navigate = useNavigate();
+  const {
+    session,
+    account,
+    isLoading: isAuthLoading,
+    refreshProfile,
+    signOut,
+  } = useAuth();
+
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    try {
+      clearDataFetchErrors();
+      await signOut();
+      navigate('/login', { replace: true });
+    } catch {
+      showToast('Unable to sign out. Please try again.');
+    }
+  }, [navigate, showToast, signOut]);
+
+  if (isAuthLoading) {
+    return (
+      <div className="auth-loading-screen" role="status" aria-live="polite">
+        Loading Ledgerly...
+      </div>
+    );
+  }
+
+  if (!session || !account) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginView />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <AuthenticatedApp
+      key={session.user.id}
+      account={account}
+      onRefreshProfile={refreshProfile}
+      onSignOut={handleSignOut}
+      toastMessage={toastMessage}
+      showToast={showToast}
+    />
   );
 }

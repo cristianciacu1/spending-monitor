@@ -1,18 +1,17 @@
 import { createContext, useContext } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-
-export interface AuthAccountDisplay {
-  name: string;
-  firstName: string;
-  initials: string;
-  email: string;
-}
+import type { AccountProfile, ProfileResponse } from '../types/api';
 
 export interface AuthContextValue {
   session: Session | null;
   user: User | null;
-  account: AuthAccountDisplay | null;
+  profile: ProfileResponse | null;
+  account: AccountProfile | null;
   isLoading: boolean;
+  isProfileLoading: boolean;
+  profileError: string | null;
+  refreshProfile: () => Promise<ProfileResponse | null>;
+  setProfile: (nextProfile: ProfileResponse) => void;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
 }
