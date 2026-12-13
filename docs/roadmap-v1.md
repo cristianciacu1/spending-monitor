@@ -33,7 +33,7 @@ spending_monitor/
     │   ├── models.py          # 5 Postgres tables
     │   ├── schemas.py         # Pydantic request/response models (camelCase)
     │   ├── routers/           # profile, months, transactions, categories, imports
-    │   └── services/          # budget math, CSV parsers, dedup, AI categorization
+    │   └── services/          # budget math, parsers/ (StatementParser + UBS PDF), dedup, AI categorization
     └── tests/                 # pytest suite against api-contract.md
 ```
 
@@ -276,58 +276,103 @@ Use `NUMERIC(12, 2)` for all monetary columns so SQL/Decimal arithmetic has zero
 
 ---
 
-## Phase 6 — Build `POST /api/imports/csv` (CSV Parsing + Deduplication + AI Categorization)
+## Phase 6 — Build `POST /api/imports/pdf` (Pluggable Bank Parser + UBS PDF + Deduplication + AI Categorization)
 
-**Goal:** Let users upload real bank CSV exports from `UploadCsvModal` and see categorized expenses + excluded items appear immediately on the Dashboard.
+**Goal:** Let users upload UBS Switzerland PDF bank statements from `UploadCsvModal` and see categorized expenses + excluded items appear immediately on the Dashboard. Design the parser layer around a generic `StatementParser` interface + bank registry so adding other banks (or CSV formats later) only requires adding a new parser implementation, while **v1 implements UBS Switzerland PDF only**.
 
-### Pipeline Inside `POST /api/imports/csv`
+> **DB table note:** Reuse the existing `csv_imports` table already migrated in Phase 3 to log PDF import runs (no schema migration required for v1).
+
+### Generic Parser Architecture (`app/services/parsers/`)
 
 ```text
-Uploaded .csv file
+app/services/parsers/
+├── base.py       # StatementParser ABC/Protocol, ParsedStatement, RawRow, StatementParseError
+├── registry.py   # Ordered registry: resolve_parser(file_bytes, filename) -> StatementParser
+└── ubs_pdf.py    # UbsPdfParser(StatementParser) — only concrete bank implementation in v1
+```
+
+- **`StatementParser` interface (`base.py`):**
+  - `bank_name: str` (e.g. `"UBS Switzerland"`)
+  - `can_parse(file_bytes: bytes, filename: str) -> bool` — lightweight format/bank sniff (e.g. checks PDF magic bytes + UBS header markers).
+  - `parse(file_bytes: bytes) -> ParsedStatement` — returns normalized `ParsedStatement(bank_name, account_holder, currency, rows: list[RawRow])` in chronological order (oldest → newest), already reconciled and cleaned of non-transaction rows. Raises `StatementParseError` (mapped to `422`) on malformed input or failed reconciliation.
+- **`RawRow` normalized contract (`base.py`):**
+  - `date: date` (ISO transaction date)
+  - `merchant: str` (clean counterparty/merchant display name)
+  - `signed_amount: Decimal` (negative = outflow, positive = inflow)
+  - `raw_type: str` (bank payment method/type string, e.g. `"Debit card payment"`, `"salary payment"`)
+  - `kind_hint: Literal["expense", "income", "refund", "internal_transfer"] | None` (optional bank-specific hint so bank-specific wording stays inside that bank's parser rather than leaking into the generic pipeline)
+- **Why this separation matters:** Everything after `parser.parse()` — deduplication, excluded-item classification, AI categorization, and DB persistence — depends **only** on `ParsedStatement` and `RawRow`. Supporting a second bank later is a single new file + 1 line in `registry.py`.
+
+### Pipeline Inside `POST /api/imports/pdf`
+
+```text
+Uploaded .pdf file
   │
-  ├─▶ 1. Validate file size/type & detect encoding (UTF-8 / UTF-8-BOM / Latin-1)
-  ├─▶ 2. Auto-detect bank CSV format & parse into normalized RawRow(date, merchant, signed_amount, raw_type)
-  ├─▶ 3. Compute dedup_hash per row & filter out rows already in DB for this user
-  ├─▶ 4. Classify excluded items (positive inflows → income/refund, internal transfers → internal_transfer)
-  ├─▶ 5. Categorize remaining expenses:
+  ├─▶ 1. Validate file size/type (.pdf / application/pdf, magic bytes %PDF-)
+  ├─▶ 2. Resolve bank parser via registry.resolve_parser(file_bytes, filename)
+  │       └─▶ v1 matches UbsPdfParser (raises 422 if unsupported/scanned PDF)
+  ├─▶ 3. parser.parse(file_bytes) -> ParsedStatement(bank_name, account_holder, currency, rows)
+  │       (inside UbsPdfParser: vector coordinate extraction, balance/turnover checksum
+  │        verification, zero-amount row filtering, chronological ordering)
+  ├─▶ 4. Compute dedup_hash per row (with occurrence_index) & filter out rows already in DB
+  ├─▶ 5. Classify excluded items (uses parser kind_hint + generic rules: positive inflows →
+  │       income/refund, counterparty matching account_holder → internal_transfer)
+  ├─▶ 6. Categorize remaining expenses:
   │       a) Match user's saved custom merchant rules first (fast, free, deterministic)
   │       b) Batch-send remaining expenses to LLM (Gemini / OpenAI structured JSON output)
   │          returning { categoryId, aiReasoning, shortReasoning }
-  ├─▶ 6. Persist csv_imports + transactions + auto-initialize missing monthly_budgets
+  ├─▶ 7. Persist csv_imports + transactions + auto-initialize missing monthly_budgets
   │       from user's default_monthly_target (in a single DB transaction)
-  └─▶ 7. Return CsvImportResponse (200 OK)
+  └─▶ 8. Return PdfImportResponse (200 OK)
 ```
 
 ### Checklist
-- [ ] **Bank CSV parsers (`app/services/csv_parser.py`):**
-  - Start with a clean `BankParser` interface + registry of header detectors.
-  - Implement your primary bank format first (e.g., N26 / Revolut / DKB / Sparkasse) plus a **Generic ISO CSV** fallback (`date,merchant,amount`).
-  - Normalize European number formats (`"1.234,56"` vs `"1234.56"`), signed amounts (negative = outflow/expense, positive = inflow), and date formats (`DD.MM.YYYY` / `YYYY-MM-DD`).
-  - Return `422 Unprocessable Entity` with a clear message if headers aren't recognized.
+- [ ] **Add PDF parsing dependency in `/backend`:** `pdfplumber` (or `pymupdf`) for deterministic, coordinate-based vector text extraction (no OCR, no LLM table extraction).
+- [ ] **Generic parser contract & registry (`app/services/parsers/base.py`, `registry.py`):**
+  - Define `RawRow`, `ParsedStatement`, `StatementParseError`, and the `StatementParser` interface (`bank_name`, `can_parse`, `parse`).
+  - Implement `registry.py` to iterate registered parsers (`[UbsPdfParser()]` for v1) and raise `StatementParseError` (`422`) when no parser matches.
+- [ ] **UBS Switzerland PDF implementation (`app/services/parsers/ubs_pdf.py`):**
+  - Implement `UbsPdfParser(StatementParser)` targeting UBS Switzerland `"Account transactions"` PDFs:
+    - `can_parse`: checks `%PDF-` magic bytes and UBS header markers (`UBS Switzerland AG` / `Account transactions`).
+    - Slice rows per page using the horizontal grey divider lines (or date-column anchors) and read words by fixed column X-bounds (`Trade/Booking date`, `Description`, `Debit`, `Credit`, `Value date`, `Balance`).
+    - Use **Trade date** (`DD.MM.YYYY` → ISO `YYYY-MM-DD`) so month-boundary purchases land in the month they occurred.
+    - Parse comma-thousands / dot-decimal numbers (`-1,450.00`, `6,500.00`) into `Decimal`.
+    - Split dark multi-line merchant names from light-grey `raw_type` sub-lines (`e-banking payment order`, `salary payment`, `Debit card payment`, `Refund debit card`), and handle inline TWINT descriptions with no grey sub-line (`MERCHANT; Payment UBS TWINT`, `NAME; Debit UBS TWINT`, including leading-comma names like `, ALEX; Debit UBS TWINT`).
+    - Extract `account_holder` and `currency` (`CHF`) from page 1 header.
+    - Populate `kind_hint` for explicit UBS cues (`salary payment` → `income`, `Refund debit card` / `Reversal UBS TWINT` → `refund`).
+    - **Mandatory mathematical reconciliation before returning:** verify row-by-row running balance (`row[i].balance == row[i+1].balance + row[i].signed_amount`), footer transaction count, footer `Total debit` / `Total credit`, and `Opening balance + credits + debits == Closing balance`; raise `StatementParseError` (`422`) on any mismatch.
+    - Drop `0.00` service-closing rows (`Balance closing of service prices`) *after* checksum verification, and return rows in chronological order (oldest → newest).
 - [ ] **Duplicate protection (`app/services/dedup.py`):**
-  - Build `dedup_hash = sha256(f"{date}|{amount:.2f}|{normalized_merchant}|{occurrence_index}")`.
-  - > **Pitfall:** Including `occurrence_index` (0, 1, 2 for identical charges on the same day within the same statement) ensures two real €4.50 coffee purchases at the same cafe on the same day are **both** kept, while re-uploading the same CSV skips both as duplicates!
-- [ ] **Excluded item classifier:**
-  - Identify `income` (salary / positive inflows), `refund` (positive credit matching refund/merchant patterns), and `internal_transfer` (transfers between own accounts / savings vaults) so they don't inflate spending totals.
+  - Operate on chronological `RawRow`s and build `dedup_hash = sha256(f"{date}|{amount:.2f}|{normalized_merchant}|{occurrence_index}")`.
+  - > **Pitfall:** Including `occurrence_index` (0, 1, 2 for identical charges on the same day within the same statement) ensures two real identical charges on the same day (e.g., two `CHF 20.00` `Bergbahn Beispiel AG` tickets on `08.11.2026`) are **both** kept, while re-uploading an overlapping PDF skips both as duplicates!
+- [ ] **Generic excluded item classifier (`app/services/classifier.py`):**
+  - Bank-agnostic classifier taking `(row: RawRow, account_holder: str | None)`:
+    - Respect `row.kind_hint` when provided by the bank parser.
+    - Flag transfers whose counterparty matches `account_holder` as `internal_transfer`.
+    - Classify remaining positive inflows as `income` (or `refund` if refund keywords match) and negative outflows as `expense`.
 - [ ] **Categorization service (`app/services/categorizer.py`):**
   - Step 1: Check user's existing custom category assignments / merchant rules (`is_custom_rule = True`).
   - Step 2: Send uncategorized expenses in batches (e.g., 25–50 rows per LLM call) using structured JSON output constrained to the user's valid category IDs (`predefined` + `custom`), requesting `{ txIndex, categoryId, aiReasoning, shortReasoning }`.
-  - Fallback safely to `'shopping'` (or `'uncategorized'`) if the LLM returns an invalid ID or fails.
-- [ ] **Wire `UploadCsvModal.tsx` in `/frontend`:**
-  - Send real `FormData` (`file`) to `POST /api/imports/csv` with a loading spinner on the submit button.
+  - Fallback safely to `'shopping'` if the LLM returns an invalid ID or fails.
+- [ ] **Wire `UploadCsvModal.tsx` in `/frontend` (update copy & file filter for PDF):**
+  - Accept `.pdf,application/pdf` and update modal labels/hints to reflect UBS PDF bank statements.
+  - Send real `FormData` (`file`) to `POST /api/imports/pdf` (with a longer timeout than `DEFAULT_TIMEOUT_MS` to allow LLM batch categorization) and show a loading spinner on the submit button.
   - Display server error messages (`422` / `413`) inline inside the modal.
   - On `200 OK`: close modal, switch `monthKey` to `res.latestMonth` (if non-null), refetch `/api/months` + `/api/months/:month/summary`, and show toast summary (`"Imported 42 expenses · 5 excluded · 3 duplicates skipped"`).
-- [ ] **Tests for CSV pipeline:**
-  - Unit tests with sample anonymized CSV fixtures covering parsing, European decimals, re-upload deduplication (0 new rows on 2nd upload), same-day identical purchases, excluded item splitting, and mocked LLM categorization.
+- [ ] **Tests for parser architecture & UBS PDF import pipeline:**
+  - Registry & interface tests (unsupported/scanned PDF → `422`, parser selection via `can_parse`).
+  - `UbsPdfParser` tests with anonymized UBS-style PDF fixtures covering multi-page parsing, wrapped descriptions, inline TWINT rows, `0.00` service-price skipping, and checksum failure (`422`).
+  - Pipeline tests covering re-upload deduplication (0 new rows on 2nd upload), same-day identical purchases, excluded item splitting (salary, card refund, TWINT reversal, self-transfer), and mocked LLM categorization.
 
 ### Definition of Done
-- Uploading a real bank CSV through `UploadCsvModal` populates the Dashboard and Transactions views with categorized expenses and excluded items; uploading the exact same CSV a second time skips all rows cleanly with `skippedDuplicates` and changes no totals.
+- Uploading a real UBS PDF statement through the upload modal passes balance/turnover reconciliation and populates the Dashboard and Transactions views with categorized expenses and excluded items; uploading the exact same PDF a second time skips all rows cleanly with `skippedDuplicates` and changes no totals; adding another bank later requires only a new `StatementParser` subclass registered in `registry.py`.
 
 ---
 
 ## Deferred to v2 (Out of Scope for v1)
 
 Once v1 is running smoothly end-to-end, extend the contract and backend with:
-1. **Audit Inbox** — anomaly/frequency/price-increase detection after CSV import, `GET /api/months/:month/audits`, `POST /api/audits/:id/resolve`, `POST /api/audits/:id/dismiss`, and populating `counts.openAudits` / `hasAuditFlag` / `isAuditFlagged`.
-2. **Advisor Memory** — `GET /api/advisor-memories`, `DELETE /api/advisor-memories/:id`, feeding saved soft caps and recurring expectations back into audit detection.
-3. **Async CSV Import (optional)** — upgrade `POST /api/imports/csv` to return `202 Accepted` + `GET /api/imports/:importId` polling if users start uploading multi-year CSVs with 500+ rows.
+1. **Additional Bank Parsers & CSV Support** — register additional `StatementParser` implementations (other banks' PDFs, plus CSV formats later) in `app/services/parsers/registry.py`.
+2. **Audit Inbox** — anomaly/frequency/price-increase detection after statement import, `GET /api/months/:month/audits`, `POST /api/audits/:id/resolve`, `POST /api/audits/:id/dismiss`, and populating `counts.openAudits` / `hasAuditFlag` / `isAuditFlagged`.
+3. **Advisor Memory** — `GET /api/advisor-memories`, `DELETE /api/advisor-memories/:id`, feeding saved soft caps and recurring expectations back into audit detection.
+4. **Async Statement Import (optional)** — upgrade `POST /api/imports/pdf` to return `202 Accepted` + `GET /api/imports/:importId` polling if users upload multi-year statements with 500+ rows.

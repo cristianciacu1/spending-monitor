@@ -4,7 +4,7 @@ This document defines the HTTP/JSON contract between the Ledgerly frontend and b
 
 1. **Authentication** (Supabase Auth with Google OAuth + `Bearer` JWT)
 2. **Profile & Settings** (account info, default monthly target, custom categories)
-3. **CSV Statement Upload** (synchronous import & categorization)
+3. **PDF Statement Upload** (synchronous import, reconciliation & categorization; CSV/other formats deferred to v2)
 4. **Spent per month vs. budget for that month**
 5. **Transactions & spend per category**
 
@@ -21,7 +21,7 @@ This document defines the HTTP/JSON contract between the Ledgerly frontend and b
 - **Zero-spend categories omitted:** Categories with `0` spend in a given month are omitted from `categoryBreakdown`.
 - **Full monthly transaction lists:** `GET /api/months/:month/transactions` returns the full matching list for that month (no pagination).
 - **Token-derived user scope:** No endpoint takes `userId` in the URL; the backend verifies the Supabase JWT from the `Authorization` header on every request and extracts `sub` as the authenticated user ID.
-- **Refetch on mutation:** After importing a CSV, recategorizing a transaction, or updating a budget, the frontend refetches the affected read endpoint(s).
+- **Refetch on mutation:** After importing a statement, recategorizing a transaction, or updating a budget, the frontend refetches the affected read endpoint(s).
 
 ---
 
@@ -37,7 +37,7 @@ This document defines the HTTP/JSON contract between the Ledgerly frontend and b
 | Currency | ISO 4217 code | `"EUR"` |
 | Money amounts | Decimal number rounded to 2 decimal places | `1420.0`, `31.4` |
 | Percentages | Decimal number rounded to 1 decimal place (`0–100`+) | `94.7`, `103.2` |
-| Content-Type | `application/json` (except CSV upload: `multipart/form-data`) | |
+| Content-Type | `application/json` (except PDF upload: `multipart/form-data`) | |
 
 ### Standard Error Response
 
@@ -52,7 +52,7 @@ All `4xx` / `5xx` responses return:
 }
 ```
 
-Common status codes: `400` (validation error), `401` (unauthenticated), `404` (resource not found), `409` (conflict, e.g. duplicate custom category name), `413` (CSV too large), `422` (unparseable CSV or invalid input), `500` (internal server error).
+Common status codes: `400` (validation error), `401` (unauthenticated), `404` (resource not found), `409` (conflict, e.g. duplicate custom category name), `413` (PDF too large), `422` (unparseable PDF, failed balance reconciliation, or invalid input), `500` (internal server error).
 
 ---
 
@@ -207,36 +207,37 @@ Returns the updated `ProfileResponse` (same shape as `GET /api/profile`).
 
 ---
 
-### C. Bank Statement CSV Upload
+### C. Bank Statement PDF Upload
 
-#### 3. Upload & Import Bank Statement CSV (Sync)
-**`POST /api/imports/csv`**
+#### 3. Upload & Import Bank Statement PDF (Sync)
+**`POST /api/imports/pdf`**
 
-Synchronous endpoint for v1: parses the uploaded CSV, auto-detects bank format (N26, DKB, Revolut, Sparkasse, or standard ISO CSV), deduplicates already-imported rows, separates excluded items (income, refunds, internal transfers), categorizes expenses, and ensures affected months exist with a budget initialized from `defaultMonthlyTarget` (if not already set).
+Synchronous endpoint for v1: parses the uploaded digital bank statement PDF (v1 supports UBS Switzerland "Account transactions" PDFs; CSV and additional bank formats are deferred to v2), verifies parsed rows against the statement's running balance and turnover totals, deduplicates already-imported rows, separates excluded items (income, refunds, internal transfers), categorizes expenses, and ensures affected months exist with a budget initialized from `defaultMonthlyTarget` (if not already set).
 
 - **Content-Type:** `multipart/form-data`
 - **Form fields:**
-  - `file` *(required)* — `.csv` file
+  - `file` *(required)* — `.pdf` file
+  - `statementType` *(optional)* — explicit statement parser selector (`"ubs_bank_statement"` | `"ubs_credit_card_statement"`). When omitted, the backend auto-detects across registered parsers.
 
 ##### Response (`200 OK`)
 ```json
 {
   "importId": "imp-20261213-01",
   "status": "completed",
-  "fileName": "n26_statement_dec_2026.csv",
-  "detectedBank": "N26",
-  "latestMonth": "2026-12",
-  "affectedMonths": ["2026-11", "2026-12"],
+  "fileName": "ubs_statement_nov_2026.pdf",
+  "detectedBank": "UBS Switzerland",
+  "latestMonth": "2026-11",
+  "affectedMonths": ["2026-10", "2026-11"],
   "summary": {
     "importedExpenses": 42,
     "excludedItems": 5,
-    "skippedDuplicates": 3
+    "skippedDuplicates": 0
   }
 }
 ```
 - After `200 OK`, the frontend switches to `latestMonth` (if non-null) and refetches `GET /api/months` and `GET /api/months/:month/summary`.
-- If the CSV contains no new rows (e.g. all duplicates), returns `200 OK` with `importedExpenses: 0`, `excludedItems: 0`, `skippedDuplicates: N`, and `latestMonth: null`.
-- Returns `422` with a descriptive `error.message` if the CSV format cannot be parsed.
+- If the PDF contains no new rows (e.g. all duplicates), returns `200 OK` with `importedExpenses: 0`, `excludedItems: 0`, `skippedDuplicates: N`, and `latestMonth: null`.
+- Returns `422` with a descriptive `error.message` if the PDF format isn't recognized (e.g. scanned/image-only PDF) or fails balance/turnover reconciliation.
 
 ---
 
