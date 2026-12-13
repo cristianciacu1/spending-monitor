@@ -132,7 +132,10 @@ function DashboardSkeleton() {
                   style={{ width: 210, height: 15, marginTop: 6 }}
                 />
               </div>
-              <span className="skeleton" style={{ width: 96, height: 16 }} />
+              <span
+                className="skeleton mobile-only"
+                style={{ width: 96, height: 16 }}
+              />
             </header>
 
             <div className="donut-stage">
@@ -664,18 +667,9 @@ export function DashboardView({
         <article className="categories-card">
           <header className="categories-card-header">
             <h2 className="card-title">Categories</h2>
-            <span className="categories-header-meta">
-              {effectiveSelectedSliceId ? (
-                '1 selected'
-              ) : (
-                <>
-                  <span className="desktop-only">Sorted by spend</span>
-                  <span className="mobile-only">
-                    {categoryBreakdown.length} active
-                  </span>
-                </>
-              )}
-            </span>
+            {!effectiveSelectedSliceId && (
+              <span className="categories-header-meta">Sorted by spend</span>
+            )}
           </header>
 
           {categoryBreakdown.length === 0 ? (

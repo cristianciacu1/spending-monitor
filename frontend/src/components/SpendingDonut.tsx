@@ -71,15 +71,9 @@ export function SpendingDonut({
             Reset selection
           </button>
         ) : (
-          <>
-            <span className="donut-meta desktop-only">
-              {segments.length}{' '}
-              {segments.length === 1 ? 'active category' : 'active categories'}
-            </span>
-            <span className="donut-meta mobile-only">
-              {segments.length > 0 ? 'Tap a slice' : 'No expenses'}
-            </span>
-          </>
+          <span className="donut-meta mobile-only">
+            {segments.length > 0 ? 'Tap a slice' : 'No expenses'}
+          </span>
         )}
       </header>
 
