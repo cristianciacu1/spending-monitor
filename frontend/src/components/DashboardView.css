@@ -331,7 +331,7 @@
 }
 
 .cashflow-income-amount {
-  color: var(--primary-accent);
+  color: var(--text-primary);
 }
 
 .cashflow-saved-amount {
